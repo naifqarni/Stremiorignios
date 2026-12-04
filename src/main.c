@@ -571,7 +571,7 @@ int main(int argc, char **argv) {
         if (getenv("SB_BENCHBIG")) for (int i = 0; i < atoi(getenv("SB_BENCHBIG")); i++) { gfx_rect(0, 0, SB_W, SB_H, RGBA(20, 20, 40, 120)); gfx_flush(); } } /* full-screen layers */
       else {
 #ifdef SB_PHONE
-      { extern int ph_rtl_mirror(void); int mr = ph_rtl_mirror(); if (mr) { app_rtl_hold(1); gfx_mirror_push(SB_W / 2); } app_draw(); if (mr) { gfx_mirror_pop(); app_rtl_hold(0); } } /* (right to left: the pages mirrored whole) */
+      { extern int ph_rtl_mirror(void); extern float phRailD; int mr = ph_rtl_mirror(); float rd = phRailD; if (rd != 0) gfx_offset_push(rd, 0); /* (a foldable folded: the frame moved off its rail) */ if (mr) { app_rtl_hold(1); gfx_mirror_push(SB_W / 2); } app_draw(); if (mr) { gfx_mirror_pop(); app_rtl_hold(0); } if (rd != 0) gfx_offset_pop(); } /* (right to left: the pages mirrored whole) */
       { extern void phone_duo_check(void); phone_duo_check(); } /* (SB_DUOCHECK: nothing to press on the fold, a camera or the rail) */
 #else
       app_draw();

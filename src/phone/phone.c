@@ -18,7 +18,7 @@
 #include "screens/player.h"
 
 float sb_layout_w = 720, sb_layout_h = 1600, INS_T, INS_B, KB_H, phDt = 1 / 60.0f;
-float phSidePad; __attribute__((weak)) void pplat_insets_lr(float *l, float *r) { *l = 0; *r = 0; } /* (the side insets: only a platform that has them) */
+float phSidePad, phRailD; __attribute__((weak)) void pplat_insets_lr(float *l, float *r) { *l = 0; *r = 0; } /* (the side insets: only a platform that has them) */
 static float pxPerUnit = 1; static double insAt; static float insT0; /* insT0: the status bar alone (INS_T adds the tablet's top bar) */
 static float top_room(void);
 #include "core/video.h"
@@ -54,6 +54,10 @@ __attribute__((weak)) unsigned pplat_fold_gen(void) { return 0; }
 __attribute__((weak)) int pplat_foldable(void) { return 0; }
 __attribute__((weak)) int pplat_regular_width(void) { return -1; }
 int ph_foldable(void) { return pplat_foldable(); }
+/* the folded screen's rail (the camera and the status down one side): the pages keep their margins clear of it on that
+   side only. phSidePad is half of both sides' insets (PAD grows by it each side) and the whole frame is moved by phRailD
+   (half their difference), so the room is the rail's side alone: left 28 + L, right 28 + R, either way round */
+static void rail_set(float l, float r) { l /= pxPerUnit; r /= pxPerUnit; int on = !phPlayerLayout && pplat_foldable() && fmaxf(l, r) > 1; phSidePad = on ? fminf((l + r) / 2, 200) : 0; phRailD = on ? clampf((l - r) / 2, -200, 200) : 0; }
 /* stood like a laptop (the fold across), the pages: the page in the upper half, cut at the fold as at a screen's edge
    (its rows never under the crease), the bar of tabs in the lower half; the room under the page (INS_B) reaches down to
    the fold so every page's own scroll ends there, the bar and the sheets keep the real one */
@@ -66,7 +70,7 @@ static int fold_get(int activeOnly, float *a, float *b) { float r[4]; int st = p
   float A = kind == PH_FOLD_V ? x : y, B = kind == PH_FOLD_V ? x + w : y + h; /* (the whole screen's units first) */
   if (B - A < 32) { float m = (A + B) / 2; A = m - 16; B = m + 16; } /* (the fold's own line is thin, or 0 lying flat: a gutter either side, nothing drawn on the crease) */
   float span = kind == PH_FOLD_V ? (bandOn ? bandFullW : FULLW) : (bandOn ? bandFullH : SB_H); if (A < span * 0.2f || B > span * 0.8f) return 0; /* (a fold not near the middle: a window that holds only a part of the screen; nothing to part) */
-  if (kind == PH_FOLD_V && !bandOn && ph_rtl_mirror()) { float t = A; A = span - B; B = span - t; } /* (right to left the pages are drawn mirrored: the fold in the mirrored page's units, so x = 0 is the leading side) */
+  if (kind == PH_FOLD_V && !bandOn) { if (ph_rtl_mirror()) { float t = A; A = span + phRailD - B; B = span + phRailD - t; } else { A -= phRailD; B -= phRailD; } } /* (right to left the pages are drawn mirrored: the fold in the mirrored page's units, so x = 0 is the leading side) */
   float o = kind == PH_FOLD_V ? (bandOn ? bandX : colOn ? colX : 0) : (bandOn ? bandY : 0); /* (then the page's own: a sheet's column, the player's band) */
   if (a) *a = A - o; if (b) *b = B - o; return kind; }
 int ph_fold(float *a, float *b) { return fold_get(1, a, b); }
@@ -101,7 +105,7 @@ void phone_duo_check(void) { static int on = -1; if (on < 0) on = getenv("SB_DUO
   if (st == 1) { bad[nb][0] = r[0] / pxPerUnit; bad[nb][1] = r[1] / pxPerUnit; bad[nb][2] = r[2] / pxPerUnit; bad[nb][3] = r[3] / pxPerUnit; why[nb++] = "crosses division"; }
   { float o[32]; int n = pplat_occlusions(o, 8); for (int i = 0; i < n && nb < 10; i++) { bad[nb][0] = o[i * 4] / pxPerUnit; bad[nb][1] = o[i * 4 + 1] / pxPerUnit; bad[nb][2] = o[i * 4 + 2] / pxPerUnit; bad[nb][3] = o[i * 4 + 3] / pxPerUnit; why[nb++] = "under occlusion"; } }
   if (phSidePad > 0 && !phPlayerLayout) { float l, rr; pplat_insets_lr(&l, &rr); l /= pxPerUnit; rr /= pxPerUnit; if (l > 1) { bad[nb][0] = 0; bad[nb][1] = 0; bad[nb][2] = l; bad[nb][3] = SB_H; why[nb++] = "under rail"; } if (rr > 1) { bad[nb][0] = SB_W - rr; bad[nb][1] = 0; bad[nb][2] = rr; bad[nb][3] = SB_H; why[nb++] = "under rail"; } }
-  if (ph_rtl_mirror()) for (int k = 0; k < nb; k++) bad[k][0] = SB_W - bad[k][0] - bad[k][2]; /* (the regions are physical; the hit places are the mirrored page's own) */
+  if (ph_rtl_mirror()) for (int k = 0; k < nb; k++) bad[k][0] = SB_W + 2 * phRailD - bad[k][0] - bad[k][2]; /* (the regions are physical; the hit places are the mirrored page's own) */
   if (!nb) return; static unsigned long long seen[256]; static int ns;
   for (int i = 0; i < hit_count(); i++) { const Hit *h = hit_get(i); if (!h || h->shield || (!h->act && !h->focus)) continue;
     float x0 = fmaxf(h->x, 0), y0 = fmaxf(h->y, 0), x1 = fminf(h->x + h->w, SB_W), y1 = fminf(h->y + h->h, SB_H); if (x1 - x0 < 8 || y1 - y0 < 8) continue; /* (off the screen: nothing to press) */
@@ -130,7 +134,7 @@ void phone_layout(int dw, int dh) { lastDw = dw; lastDh = dh; padPl = phPlayerLa
     tabRaw = !phPlayerLayout && !lap_shape() && ((sb_layout_w >= 1250 && sb_layout_h >= 950) || (pplat_foldable() && pplat_regular_width() == 1 && sb_layout_w >= 1100 && sb_layout_h >= 950)); /* (a foldable's inner screen upright, 669 points across: an iPad's room as iOS says it is (regular width), though narrower than the mini) */
     if (tabRaw && !tab_off() && sb_layout_w > TABW_H) { sb_layout_w = floorf(TABW_H + (sb_layout_w - TABW_H) * 0.4f); pxPerUnit = dw / sb_layout_w; sb_layout_h = floorf(dh / pxPerUnit); } } /* a tablet upright: things grow as they do sideways (the short side decides both ways), so a turn keeps their size: 11" a fifth bigger, 13" a third; the mini (1302 across) stays a tablet, a 13" Split View half (1204) a phone */
   float t, b; pplat_insets(&t, &b); insT0 = t / pxPerUnit; INS_T = insT0 + top_room(); insBReal = INS_B = b / pxPerUnit; insAt = app_now();
-  { float l, r; pplat_insets_lr(&l, &r); float side = fmaxf(l, r) / pxPerUnit; phSidePad = !phPlayerLayout && pplat_foldable() && side > 1 ? fminf(side, 200) : 0; } /* (a foldable: its rail and camera at a side, the pages' margins clear of them on both sides (the page is mirrored right to left); any other phone as it was, its sideways island drawn under) */
+  { float l, r; pplat_insets_lr(&l, &r); rail_set(l, r); } /* (a foldable: its rail and camera at a side, the pages' margins clear of them on both sides (the page is mirrored right to left); any other phone as it was, its sideways island drawn under) */
   video_set_surface(dw, dh); extern void player_layout_changed(void); player_layout_changed(); /* the picture placed for the new shape (the plane reads it in the new pixels) */
   fprintf(stderr, "[phone] layout %.0fx%.0f for %dx%d, bars %.0f / %.0f\n", sb_layout_w, sb_layout_h, dw, dh, INS_T, INS_B);
 }
@@ -241,7 +245,7 @@ static void finger_in(const SDL_Event *e);
 void phone_finger(const SDL_Event *e, int w, int h) { (void)w; (void)h; PT.on = 0; kbRing = 0; finger_in(e); }
 static void finger_in(const SDL_Event *e) { { extern void app_touch(void); app_touch(); } /* (a finger is activity: what waits for a still screen waits for it too) */
   float x = e->tfinger.x * SB_W, y = e->tfinger.y * SB_H; double now = e->tfinger.timestamp / 1000.0; /* the event's own time (the frame's clock is the same for every event in it) */
-  if (ph_rtl_mirror()) x = SB_W - x; /* (right to left: the pages are drawn mirrored, the finger is read the same way) */
+  if (ph_rtl_mirror()) x = SB_W - x + 2 * phRailD; /* (right to left: the pages are drawn mirrored, the finger is read the same way) */
   if (e->type == SDL_FINGERDOWN) { if (F.down) return; pressStale = 0; pressR.w = 0; pressNow.w = 0; pressFrame = -1; dragFadeOn = 0; memset(&F, 0, sizeof F); F.down = 1; F.x0 = F.x = F.lx = x; F.y0 = F.y = F.ly = y; F.t0 = app_now(); F.lt = now;
     if (player_shown() && app_overlay != &sheetHost) { extern int phone_player_finger(const SDL_Event *e); phone_player_finger(e); F.down = 0; return; } /* the player has its own touch (src/phone/player_phone.c) */
     { extern int app_can_back(void); F.edge = !sheet && !app_overlay && !sideShown && !backGoing && app_can_back() && SCR != SCR_HOME && SCR != SCR_DISC && SCR != SCR_LIB && SCR != SCR_LOGIN && SCR != SCR_SET; (void)ph_settings_direct; F.tabs = !sheet && !app_overlay && !sideShown && !tabGoing && strip_at(SCR) >= 0 && (ph_tablet() ? y > barBot : y < SB_H - INS_B - BAR_H - 100); /* (not on the bar or its choices) */ } /* from the left edge of an inner page: maybe a swipe back */
@@ -932,7 +936,7 @@ void phone_tick(float dt) { phDt = dt; frameNo++; fold_tick(); ph_native_field_f
   if (F.down && !F.drag && !F.pressed && !F.caught && app_now() - F.t0 >= HOLD_AFTER) { F.pressed = 1; if (sheet || app_overlay || (!in_bar(F.y0) && !sideShown)) app_pointer_button(1, F.x, F.y); }
   if (F.down && F.rc && F.pressed && !F.rcSkip) { extern void app_hold_skip(void); F.rcSkip = 1; F.rcFrame = (unsigned)frameNo; app_hold_skip(); } /* a right-click: the card's menu at once */
   if (PT.rcUp && (!F.down || F.drag || F.caught || (F.rcSkip && (ph_sheet_on() || (unsigned)frameNo - F.rcFrame >= 6)))) { PT.rcUp = 0; PT.btn = 0; if (F.down) { extern void app_pointer_cancel_act(void); app_pointer_cancel_act(); F.moved = 99; ptr_finger(SDL_FINGERUP, PT.nx, PT.ny, SDL_GetTicks()); } } /* (let go at once: once its menu is up; on a button, nothing) */ /* (on the bar, its row of choices or the mini player: the page under them never held) */ /* a finger that rests: OK held */
-  if (app_now() - insAt < 1.5 || !(frameNo % 30)) { static int n; if (!(n++ % 6) || app_now() - insAt >= 1.5) { float t, b; pplat_insets(&t, &b); insT0 = t / pxPerUnit; insBReal = INS_B = b / pxPerUnit; float l, r; pplat_insets_lr(&l, &r); float side = fmaxf(l, r) / pxPerUnit; phSidePad = !phPlayerLayout && pplat_foldable() && side > 1 ? fminf(side, 200) : 0; } } INS_T = insT0 + top_room(); /* after a turn the system bars come back a moment later */ /* (a tablet: its top bar's room under them, every frame: it follows the size, the page, the mini player) */
+  if (app_now() - insAt < 1.5 || !(frameNo % 30)) { static int n; if (!(n++ % 6) || app_now() - insAt >= 1.5) { float t, b; pplat_insets(&t, &b); insT0 = t / pxPerUnit; insBReal = INS_B = b / pxPerUnit; float l, r; pplat_insets_lr(&l, &r); rail_set(l, r); } } INS_T = insT0 + top_room(); /* after a turn the system bars come back a moment later */ /* (a tablet: its top bar's room under them, every frame: it follows the size, the page, the mini player) */
   { float a, b; lapOn = !phPlayerLayout && !ph_tablet() && SCR != SCR_LOGIN && ph_fold(&a, &b) == PH_FOLD_H && a >= 300 && SB_H - b >= 220; if (lapOn) { lapA = a; lapB = b; INS_B = fmaxf(insBReal, SB_H - a - 124 - phMiniH); } else INS_B = insBReal; } /* (stood like a laptop: the pages' room ends at the fold, every frame (the mini player comes and goes)) */
   keyboard_tick(); cast_pump();
 }
@@ -995,7 +999,7 @@ void phone_top_glass(float h, float k) {
 static void ptr_finger(int type, float nx, float ny, unsigned ts) { SDL_Event f; memset(&f, 0, sizeof f); f.type = type; f.tfinger.fingerId = 1; f.tfinger.x = nx; f.tfinger.y = ny; f.tfinger.timestamp = ts; finger_in(&f); }
 int ph_pointer(float *x, float *y) { *x = PT.x; *y = PT.y; return PT.on; }
 void phone_mouse(int type, int button, float nx, float ny, unsigned ts, int ctrl) {
-  float x = (ph_rtl_mirror() ? 1 - nx : nx) * SB_W, y = ny * SB_H; double now = app_now(); int film = player_shown() && app_overlay != &sheetHost;
+  float x = ph_rtl_mirror() ? (1 - nx) * SB_W + 2 * phRailD : nx * SB_W, y = ny * SB_H; double now = app_now(); int film = player_shown() && app_overlay != &sheetHost;
   if (type == 3) { if (!PT.btn) PT.on = 0; return; } /* (out of the window: nothing lit) */
   if (type == 0) { float d = hypotf(x - PT.x, y - PT.y); PT.x = x; PT.y = y; PT.nx = nx; PT.ny = ny;
     if (d > 0.5f) { if (d > 3) kbRing = 0; PT.on = 1; PT.at = now; extern void app_touch(void); app_touch(); }
@@ -1040,7 +1044,7 @@ __attribute__((weak)) void pplat_pointer_hide(int hide) { (void)hide; }
 #define WHEEL_PT 10.0f /* (the Mac's: a tenth of a point's scroll) */
 #endif
 void phone_wheel(float nx, float ny, float dx, float dy, int shift) {
-  float x = (ph_rtl_mirror() ? 1 - nx : nx) * SB_W, y = ny * SB_H; double now = app_now(); PT.x = x; PT.y = y; PT.nx = nx; PT.ny = ny; PT.on = 1; PT.at = now; kbRing = 0;
+  float x = ph_rtl_mirror() ? (1 - nx) * SB_W + 2 * phRailD : nx * SB_W, y = ny * SB_H; double now = app_now(); PT.x = x; PT.y = y; PT.nx = nx; PT.ny = ny; PT.on = 1; PT.at = now; kbRing = 0;
   if (player_shown() && app_overlay != &sheetHost) return; if (F.down) return; /* (a finger or a drag has the page) */
   if (shift && dx == 0) { dx = -dy; dy = 0; } /* shift + the wheel: sideways (a row) */
   static double lastAt; int notch = (fabsf(dy) >= 1 && fabsf(dy - roundf(dy)) < 1e-4f && dx == 0) || (fabsf(dx) >= 1 && fabsf(dx - roundf(dx)) < 1e-4f && dy == 0); if (now - lastAt < 0.05) notch = 0; lastAt = now; /* (a mouse's click of the wheel: whole steps, apart) */

@@ -140,17 +140,18 @@ jobs:
             tall)   hinge orient landscape-left; hinge open;;     # inner screen tall, open flat
           esac; sleep 10; hinge posture || true; }
           for P in folded flat book laptop tall; do pose "$P" > "$OUT/pose-$P.txt" 2>&1; cat "$OUT/pose-$P.txt"
-          for L in en ar; do
-            N="$L-$P"; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
-            E="SIMCTL_CHILD_SB_DUOCHECK=1 SIMCTL_CHILD_SB_LANG=$L SIMCTL_CHILD_SB_NOAMB=1"
-            env $E xcrun simctl launch --stdout="$PWD/$OUT/$N.out" --stderr="$PWD/$OUT/$N.log" "$U" app.stremioorigin.ios || true
-            sleep 16
-            for D in primary primary-1 1 2 3; do xcrun simctl io "$U" screenshot --display=$D "$OUT/$N-d$D.png" 2>/dev/null || true; done
-            xcrun simctl spawn "$U" log show --last 30s --style compact --predicate 'process == "StremioOrigin"' > "$OUT/$N.oslog" 2>/dev/null || true
-            xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
-            echo "== $N"; cat "$OUT/$N.log" "$OUT/$N.out" "$OUT/$N.oslog" 2>/dev/null | grep -E "\[duo\]|\[phone\] layout|\[ui\] window" | head -12 || true
-          done; done
-          echo "== fold check"; cat "$OUT"/*.log "$OUT"/*.out "$OUT"/*.oslog 2>/dev/null | grep -o "\[duo\] FAIL.*" | sort | uniq -c | sort -rn | head -40 || echo "no FAIL lines"
+          for L in en ar; do for PG in home search title settings player sheet; do
+            N="$L-$P-$PG"; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
+            E="SIMCTL_CHILD_SB_DUOCHECK=1 SIMCTL_CHILD_SB_LANG=$L SIMCTL_CHILD_SB_NOAMB=1 SIMCTL_CHILD_SB_PAGE=$PG"
+            xcrun simctl spawn "$U" log stream --style compact --level debug --predicate 'process == "StremioOrigin"' > "$OUT/$N.log" 2>&1 & LS=$!
+            env $E xcrun simctl launch --stdout="$PWD/$OUT/$N.out" --stderr="$PWD/$OUT/$N.err" "$U" app.stremioorigin.ios || true
+            sleep 13
+            xcrun simctl io "$U" screenshot --display=primary "$OUT/$N-outer.png" 2>/dev/null || true   # the outer screen
+            xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/$N-inner.png" 2>/dev/null || true # the inner screen
+            xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true; kill $LS 2>/dev/null || true
+            echo "== $N"; cat "$OUT/$N.log" "$OUT/$N.out" 2>/dev/null | grep -E "\[duo\]|\[phone\]|\[ui\] window|\[dev\] page|\[ios\] window" | head -12 || true
+          done; done; done
+          echo "== fold check"; cat "$OUT"/*.log "$OUT"/*.out 2>/dev/null | grep -o "\[duo\] FAIL.*" | sort | uniq -c | sort -rn | head -40 || echo "no FAIL lines"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: duo-simulator, path: duo-shots, if-no-files-found: ignore }

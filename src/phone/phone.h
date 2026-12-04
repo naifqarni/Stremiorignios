@@ -16,7 +16,7 @@ extern float INS_T, INS_B, phDt;  /* the status bar and the gesture bar, in unit
 extern float phMiniH; /* the cast mini player's room over the bar (0 when none) */
 #define BAR_H (ph_tablet() ? 0.0f : 124.0f + phMiniH)   /* the floating bar and its margin, above INS_B (and the cast mini player's room when it is there); a tablet: none, its bar is at the top (its room is in INS_T) */
 int ph_tablet(void);
-extern float phSidePad; /* a foldable folded (the iPhone Duo's outer screen): the system's rail and the camera on a side edge, kept clear by every page's side margin (0 elsewhere: phone_layout) */
+extern float phSidePad, phRailD; /* a foldable folded (the iPhone Duo's outer screen): the system's rail and the camera on a side edge, kept clear by every page's side margin (0 elsewhere: phone_layout) */
 #define PAD (28.0f + phSidePad)
 #define TXT RGB(0xe9, 0xe9, 0xee)
 #define TXT2 WHITE_A(168)

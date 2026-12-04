@@ -6,7 +6,7 @@
    - the cameras ("occlusion" regions): the outer screen's always, the inner one's while it is in use.
    - the hinge (UIHingeInteraction): only a sign that the regions may have changed, and the posture for the log.
    - the window's width class: the inner screen is regular both ways (an iPad's room), the outer one compact.
-   The regions are UIKit's Swift overlay's alone: read in duo_bridge.swift, handed here as C. Folding or unfolding
+   The names are the iOS 27.1 SDK's own headers' (checked by the compiler: never a selector by name). Folding or unfolding
    moves the app's window between the screens and resizes it (SDL's size change: the pages follow by their size, as in
    Split View); the posture changes nothing in the window's size, so the regions are read again here (each frame for
    1.5 s after any change, they can lag the hinge; else 4 times a second) and the pages laid out again when they change
@@ -19,7 +19,23 @@
 #include <math.h>
 #include "phone/ios/ios.h"
 
-int sb_duo_api(void); int sb_duo_hinge_start(void *view, void (*changed)(void)); int sb_duo_hinge(float *deg); int sb_duo_regions(void *view, float *out, int max); /* (duo_bridge.swift) */
+/* ---- UIKit's own (iOS 27.1: UIHinge.h, UIHingeInteraction.h, UIViewReservedRegion.h, UIView.h's ReservedRegion) ---- */
+static id hingeIx; static int hStatus = -1; static float hDeg = 180; static void (*hChanged)(void);
+static int sb_duo_api(void) { if (@available(iOS 27.1, *)) return 1; return 0; }
+static int sb_duo_hinge_start(void *view, void (*changed)(void)) { UIView *v = (__bridge UIView *)view; hChanged = changed;
+  if (@available(iOS 27.1, *)) {
+    UIHingeInteraction *ix = [[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *i, UIHingeInteractionUpdate *u) { (void)i; UIHinge *h = u.hinge; int st = -1; float deg = 180;
+      if (h) { switch (h.status) { case UIHingeStatusClosed: st = 0; break; case UIHingeStatusPartiallyOpen: st = 1; break; case UIHingeStatusFullyOpen: st = 2; break; default: st = -1; break; } deg = (float)(h.angle * 180.0 / M_PI); }
+      hStatus = st; hDeg = deg; if (hChanged) hChanged(); }];
+    [v addInteraction:ix]; hingeIx = ix; return 1; }
+  return 0; }
+static int sb_duo_hinge(float *deg) { if (deg) *deg = hDeg; return hStatus; }
+/* the regions across the view, in its points, inactive ones too: kind (1 division, 2 occlusion), active, x, y, w, h */
+static int sb_duo_regions(void *view, float *out, int max) { UIView *v = (__bridge UIView *)view; int n = 0;
+  if (@available(iOS 27.1, *)) { UIViewReservedRegionKind *K[2] = { [UIViewReservedRegionKind divisionRegionKind], [UIViewReservedRegionKind occlusionRegionKind] };
+    for (int k = 0; k < 2; k++) for (UIViewReservedRegion *r in [v reservedRegionsOfKind:K[k] options:UIViewReservedRegionQueryOptionsIncludeInactive]) { if (n >= max) break; CGRect f = r.frame; float *o = out + n * 6;
+      o[0] = (float)(k + 1); o[1] = r.isActive ? 1 : 0; o[2] = (float)f.origin.x; o[3] = (float)f.origin.y; o[4] = (float)f.size.width; o[5] = (float)f.size.height; n++; } }
+  return n; }
 float ios_draw_scale(void);
 #define MAXR 8
 static float R[MAXR * 6]; static int nR; /* the regions as last read: kind, active, x, y, w, h (points of the window) */

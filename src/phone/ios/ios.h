@@ -8,7 +8,7 @@ UIViewController *ios_vc(void);
 void ios_film_host(UIView *h);         /* the film's view into an iPad's film window (film_ios.m), nil: back in the app's */
 AVPlayer *ios_video_avplayer(void);    /* iOS's own player while it plays the film, else nil (libVLC) */
 #endif
-int  ios_scenes(void);                 /* the app runs scene based (an iPad, iOS 13 on: uiscene_ios.m); a phone never */
+int  ios_scenes(void);                 /* the app runs scene based (iOS 13 on, every device: uiscene_ios.m) */
 int  ios_video_pip(void);              /* the film is in the small window (picture in picture) */
 void ios_video_pip_set(int on);
 int  ios_ext_where(void);              /* 0 the film here, 1 in a window on another screen, 2 iOS's external playback */

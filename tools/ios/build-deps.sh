@@ -18,10 +18,11 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PRIV="${ORIGIN_BUILD:-$HOME/origin-build}"; IOSB="$PRIV/ios"; D="$IOSB/deps"; W="$IOSB/work"; MIN="${IOS_MIN:-12.0}"; J="${JOBS:-4}"
 SDK="${IOS_SDK:-$IOSB/sdk/iPhoneOS.sdk}"; [ -d "$SDK" ] || { echo "no iPhone SDK at $SDK: run tools/ios/sdk.py <Xcode_15.x.xip> first"; exit 1; }
 mkdir -p "$D/lib" "$D/include" "$W" "$IOSB/tc"
-FL="-ffile-prefix-map=$PRIV=/deps -ffile-prefix-map=$ROOT=/app -ffile-prefix-map=$HOME=/src"   # no local paths in the libraries
+FL="-ffile-prefix-map=$PRIV=/deps -ffile-prefix-map=$ROOT=/app -ffile-prefix-map=$HOME=/src"; [ -n "${SIM:-}" ] && FL="$FL -target arm64-apple-ios$MIN-simulator"   # no local paths in the libraries
 # the compiler as one command (configure scripts and go want one)
-printf '#!/bin/sh\nexec /usr/bin/clang -target arm64-apple-ios%s -isysroot "%s" "$@"\n' "$MIN" "$SDK" > "$IOSB/tc/cc"
-printf '#!/bin/sh\nexec /usr/bin/clang++ -target arm64-apple-ios%s -isysroot "%s" "$@"\n' "$MIN" "$SDK" > "$IOSB/tc/c++"; chmod 755 "$IOSB/tc/cc" "$IOSB/tc/c++"
+SIMT="${SIM:+-simulator}"   # SIM=1: the Simulator's libraries (its SDK, IOS_SDK; ORIGIN_BUILD a folder of their own): SDL, mbedTLS and curl only
+printf '#!/bin/sh\nexec /usr/bin/clang -target arm64-apple-ios%s%s -isysroot "%s" "$@"\n' "$MIN" "$SIMT" "$SDK" > "$IOSB/tc/cc"
+printf '#!/bin/sh\nexec /usr/bin/clang++ -target arm64-apple-ios%s%s -isysroot "%s" "$@"\n' "$MIN" "$SIMT" "$SDK" > "$IOSB/tc/c++"; chmod 755 "$IOSB/tc/cc" "$IOSB/tc/c++"
 TC=(-G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDK" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN" -DCMAKE_BUILD_TYPE=MinSizeRel
     -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DCMAKE_FIND_ROOT_PATH="$D" -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER -DCMAKE_INSTALL_PREFIX="$D" -DCMAKE_MACOSX_BUNDLE=OFF
     -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO -DCMAKE_TRY_COMPILE_TARGET_TYPE=EXECUTABLE)

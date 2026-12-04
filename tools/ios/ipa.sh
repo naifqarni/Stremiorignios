@@ -5,18 +5,20 @@
 # the user's own Apple ID as it puts it on the device. No Xcode: the icons and launch pictures are plain files.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; PRIV="${ORIGIN_BUILD:-$HOME/origin-build}"; IOSB="$PRIV/ios"
-B="$ROOT/build/ios"; MIN="${IOS_MIN:-15.0}"
+B="$ROOT/build/ios${SIM:+-sim}"; MIN="${IOS_MIN:-15.0}"   # SIM=1: the Simulator's app (build/ios-sim/pkg/Payload/StremioOrigin.app, for simctl install)
 VLC="${VLCKIT:-$IOSB/vlckit/MobileVLCKit-binary/MobileVLCKit.xcframework/ios-arm64_armv7_armv7s}/MobileVLCKit.framework"
 [ -f "$B/StremioOrigin" ] || { echo "build first: tools/ios/build.sh"; exit 1; }
 VER="$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$ROOT/ios/appinfo.json" | head -1)"; IFS=. read -r X Y Z <<< "$VER"; BUILD=$((X * 10000 + Y * 100 + Z))
 ART="$B/art"; [ -f "$ART/launchimages.plistpart" ] && [ "$ART/launchimages.plistpart" -nt "$ROOT/tools/ios/make-icons.py" ] || python3 "$ROOT/tools/ios/make-icons.py" "$ART"
 P="$B/pkg"; APP="$P/Payload/StremioOrigin.app"; rm -rf "$P"; mkdir -p "$APP/Frameworks"
 cp "$B/StremioOrigin" "$APP/StremioOrigin"; chmod 755 "$APP/StremioOrigin"; printf 'APPL????' > "$APP/PkgInfo"
-python3 - "$ROOT/ios/Info.plist" "$APP/Info.plist" "$VER" "$BUILD" "$MIN" "$ART/launchimages.plistpart" <<'PY'
+python3 - "$ROOT/ios/Info.plist" "$APP/Info.plist" "$VER" "$BUILD" "$MIN" "$ART/launchimages.plistpart" "${SIM:-}" <<'PY'
 import sys, plistlib
-src, dst, ver, build, minos, part = sys.argv[1:7]
+src, dst, ver, build, minos, part, sim = sys.argv[1:8]
 s = open(src).read().replace('@VERSION@', ver).replace('@BUILD@', build).replace('@MINOS@', minos).replace('@LAUNCHIMAGES@', open(part).read())
-plistlib.dump(plistlib.loads(s.encode()), open(dst, 'wb'), fmt=plistlib.FMT_BINARY)
+d = plistlib.loads(s.encode())
+if sim: d['CFBundleSupportedPlatforms'] = ['iPhoneSimulator']; d['DTPlatformName'] = 'iphonesimulator'
+plistlib.dump(d, open(dst, 'wb'), fmt=plistlib.FMT_BINARY)
 PY
 python3 - "$ROOT/ios/infoplist-strings.json" "$APP" <<'PY'   # Info.plist's words (the local network question) in each language: <lproj>.lproj/InfoPlist.strings
 import sys, json, os, plistlib
@@ -35,7 +37,8 @@ mkdir -p "$APP/Frameworks/MobileVLCKit.framework"; cp "$VLC/Info.plist" "$APP/Fr
 if lipo -info "$VLC/MobileVLCKit" | grep -q "Non-fat"; then cp "$VLC/MobileVLCKit" "$APP/Frameworks/MobileVLCKit.framework/MobileVLCKit"; else lipo "$VLC/MobileVLCKit" -thin arm64 -output "$APP/Frameworks/MobileVLCKit.framework/MobileVLCKit"; fi
 [ -f "$(dirname "$VLC")/../COPYING.txt" ] && cp "$(dirname "$VLC")/../COPYING.txt" "$APP/Frameworks/MobileVLCKit.framework/COPYING.txt" || true
 # the torrent engine, when built (tools/ios/build-deps.sh engine)
-[ -f "$IOSB/deps/lib/sbengine.framework/sbengine" ] && cp -R "$IOSB/deps/lib/sbengine.framework" "$APP/Frameworks/" || echo "   (packed without the torrent engine)"
+[ -z "${SIM:-}" ] && [ -f "$IOSB/deps/lib/sbengine.framework/sbengine" ] && cp -R "$IOSB/deps/lib/sbengine.framework" "$APP/Frameworks/" || echo "   (packed without the torrent engine)"
+[ -n "${SIM:-}" ] && { codesign -s - --force --deep "$APP" >/dev/null 2>&1 || true; echo "== the Simulator's app: $APP"; exit 0; }   # (the Simulator takes an ad-hoc signed .app, no .ipa)
 mkdir -p "$ROOT/dist"; OUT="$ROOT/dist/stremio-origin-ios-$VER.ipa"; rm -f "$OUT"; (cd "$P" && zip -qry "$OUT" Payload)
 # the unstripped program, kept by build: a crash's addresses are named from it
 mkdir -p "$ROOT/dist/dbg/ios"; cp "$B/StremioOrigin.dbg" "$ROOT/dist/dbg/ios/StremioOrigin-$VER.dbg" 2>/dev/null || true

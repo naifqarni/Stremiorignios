@@ -99,14 +99,21 @@ float row_draw(const char *title, const ItemList *l, int wide, float y, Scroll *
 int ph_grid_cols(void) { int cols = SB_W >= 1300 ? 6 : SB_W >= 1050 ? 5 : SB_W >= 860 ? 4 : 3; if (ph_tabw() || ph_tablet()) { int c = (int)((SB_W - 2 * PAD + 14) / (220 * ph_tk() + 14) + 0.5f); cols = ph_tablet() || c > cols ? c : cols; } return cols; } /* more across on a wider screen (a tablet: posters of about 220, as many as fit; upright grown as its rows) */
 float poster_grid(const ItemList *l, float y, HitFn focus, int tag, int focusedIdx) {
   int cols = ph_grid_cols(); float gap = 14, w = (SB_W - 2 * PAD - gap * (cols - 1)) / cols, h = w * 1.5f; /* more across on a wider screen */
+  /* a foldable open (a book, or flat: its fold is known flat too, so folding moves nothing): as many columns each side
+     of the fold, the fold between two of them, never through a poster */
+  float GX[24]; int fold = 0; { float fa, fb; if (cols >= 2 && cols <= 24 && ph_fold_flat(&fa, &fb) == PH_FOLD_V) { if (cols & 1) cols = cols >= 5 ? cols - 1 : cols + 1; int n = cols / 2; float l0 = PAD, l1 = fa - 4, r0 = fb + 4, r1 = SB_W - PAD;
+      float wl = (l1 - l0 - gap * (n - 1)) / n, wr = (r1 - r0 - gap * (n - 1)) / n; if (wl > 60 && wr > 60) { w = fminf(wl, wr); h = w * 1.5f; float bw = n * w + (n - 1) * gap, xl = l0 + (l1 - l0 - bw) / 2, xr = r0 + (r1 - r0 - bw) / 2;
+        for (int c = 0; c < n; c++) { GX[c] = xl + c * (w + gap); GX[n + c] = xr + c * (w + gap); } fold = 1; } } }
+#define GRIDX(c) (fold ? GX[(c) % cols] : PAD + ((c) % cols) * (w + gap))
   float shift = 0; int lib = SCR == SCR_LIB; for (int i = 0; i < l->n; i++) { float lk = lib ? leave_k(&l->items[i], 1) : 0, f = i - shift; shift += lk; /* (a card going: the ones after slide back a place, along the grid) */
-    int c0 = (int)floorf(f); float fr = f - c0; float x0 = PAD + (c0 % cols) * (w + gap), y0 = y + (c0 / cols) * (h + gap), x1 = PAD + ((c0 + 1) % cols) * (w + gap), y1 = y + ((c0 + 1) / cols) * (h + gap);
+    int c0 = (int)floorf(f); float fr = f - c0; float x0 = GRIDX(c0), y0 = y + (c0 / cols) * (h + gap), x1 = GRIDX(c0 + 1), y1 = y + ((c0 + 1) / cols) * (h + gap);
     float x = x0 + (x1 - x0) * fr, yy = y0 + (y1 - y0) * fr;
     if (yy + h < 0 || yy > SB_H || lk >= 0.999f) continue;
     if (lk > 0) { float k2 = 1 - 0.25f * lk; gfx_opacity_push(1 - lk); gfx_scale_push(k2, k2, x + w / 2, yy + h / 2); }
     int pr = ph_pressed(x, yy, w, h) || (focusedIdx == i && app_hold_progress() > 0);
     card_at(&l->items[i], x, yy, w, h, 0, 0, lift_key(l, i), pr); if (lk > 0) { gfx_scale_pop(); gfx_opacity_pop(); } else hit_add(x, yy, w, h, focus, NULL, tag, i); }
   return l->n ? ((l->n + cols - 1) / cols) * (h + gap) : 0;
+#undef GRIDX
 }
 
 int button(float x, float y, float w, float h, const char *icon, const char *label, int kind, HitFn act, int a, int b) {

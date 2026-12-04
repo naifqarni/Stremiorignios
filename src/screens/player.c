@@ -1508,6 +1508,11 @@ void player_reapply_window(void);
 static void apply_aspect(void) {
   int vw = video_width(), vh = video_height(); float W = SB_W, H = SB_H; P.lastVw = vw; P.lastVh = vh;
   if (growPending || growAt > 0 || shrinkAt > 0) return; /* a preview growing or shrinking places the picture itself every frame (its framing comes as it ends): never a full-screen jump in the middle */
+#ifdef SB_PHONE
+  { extern int phone_film_area(float r[4]); float ar[4]; if (phone_film_area(ar)) { /* a foldable partly open: the film on its own half, whole (its controls on the other half) */
+      if (!vw || !vh) { video_set_window(ar[0], ar[1], ar[2], ar[3]); return; } float k2 = fminf(ar[2] / vw, ar[3] / vh), fw2 = roundf(vw * k2), fh2 = roundf(vh * k2);
+      video_set_window(ar[0] + roundf((ar[2] - fw2) / 2), ar[1] + roundf((ar[3] - fh2) / 2), fw2, fh2); return; } }
+#endif
   if (!vw || !vh) { video_set_window(0, 0, W, H); return; }
   float fit = fminf(W / vw, H / vh), fill = fmaxf(W / vw, H / vh), k = fit; int wide = fabsf((float)vw / vh - W / H) < 0.03f;
   if (!strcmp(P.aspect, "fill")) k = wide ? fit * 1.12f : fill; else if (!strcmp(P.aspect, "zoom")) k = wide ? fit * 2.39f / (W / H) : fill * 1.15f;

@@ -65,7 +65,7 @@ static int pad(void) { return ph_player_pad(); }
 static float PM(void) { return pad() ? 24 : 0; } /* an iPad: a wider margin round the controls (its rounded corners, held further off) */
 float phone_pm(void) { return PM(); } /* (player.c: a channel's card under the top row) */
 int phone_fit_only(void) { return pad() && SB_H > SB_W; } /* an iPad upright: the film always whole (filled or zoomed, a wide film would lose most of its width): no size pill, no pinch; sideways its size comes back */
-static void film_box(float *top, float *h) { int vw = video_width(), vh = video_height(); float fa = vw > 0 && vh > 0 ? (float)vw / vh : 16.0f / 9, fh = SB_W / fa; if (fh > SB_H) fh = SB_H;
+static void film_box(float *top, float *h) { if (ph_band(NULL, NULL, NULL)) { *top = 0; *h = 0; return; } /* (the controls' own half of a folded screen: the film is not in it) */ int vw = video_width(), vh = video_height(); float fa = vw > 0 && vh > 0 ? (float)vw / vh : 16.0f / 9, fh = SB_W / fa; if (fh > SB_H) fh = SB_H;
   if (!phone_fit_only() && strcmp(player_aspect(), "fit")) { float fill = fmaxf(SB_W / fa, SB_H) / fminf(SB_W / fa, SB_H); fh = fminf(SB_H, fh * fill); } /* (filled or zoomed: as much of the screen as it covers) */
   *h = fh; *top = (SB_H - fh) / 2; } /* the film's part of the screen (its picture's shape, 16:9 before it is known) */
 static void pan_geo(float *x, float *y, float *w, float *h) { /* the panel's place */
@@ -264,6 +264,7 @@ int phone_sub_preview(void) { return posA.to > 0.5f; }
 /* where the subtitles rest, up from the screen's foot (pct: their place, a percent; ui: the controls show) */
 static void pan_geo(float *x, float *y, float *w, float *h);
 float phone_subs_rest(float pct, int ui) {
+  { float r[4]; if (phone_film_area(r)) return SB_H - (r[1] + r[3]) + r[3] * pct / 100.0f; } /* (the fold splits the player: on the film's own half, the controls are on the other) */
   if (!pad()) { float rest = SB_H * pct / 100.0f; return ui ? fmaxf(290, rest) : rest; } /* a phone: of the screen, over the bar and pills while they show */
   float ft, fh; film_box(&ft, &fh); float rest = SB_H - ft - fh + fh * pct / 100.0f; if (ui) rest = fmaxf(290 + PM(), rest); /* an iPad: of the film itself (its black bars above and below, upright most of all, kept clear, as Apple's player) */
   if (SB_H > SB_W) { float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); float k = clampf(panA.v, 0, 1); rest += fmaxf(0, SB_H - py + 24 - rest) * k; } /* upright, the card up: over it, on the film still shown */
@@ -664,7 +665,7 @@ static void marks_credits_draw(float osd) {
   if (pi >= 0) { float u = clampf((t - 0.3f) / 0.3f, 0, 1), e = 1 - (1 - u) * (1 - u); gfx_opacity_push(e); /* (its word slides in) */
     text_draw(word, x + pad + d + 16 + (1 - e) * 18, y + h / 2 - text_line_height(28) / 2.0f, 28, 800, WHITE_A(245), 0, 0, ALIGN_LEFT); gfx_opacity_pop(); }
   gfx_clip_pop(); gfx_opacity_pop(); }
-void phone_player_draw(void) {
+static void pp_draw(void) {
   nhit = 0; nholds = 0; { static char last[16]; const char *m = phone_fit_only() ? "fit" : player_aspect(); if (strcmp(m, last)) { snprintf(last, sizeof last, "%s", m); void video_size_mode(const char *mode); video_size_mode(m); } } /* the picture's size: libVLC's own scaling */ int play = !player_paused() || seekHeld; /* (a seek holding the film: it plays on after) */
   { extern int player_failed(void); int lv = player_live();
     if (!lv && !locked) { if (player_failed()) { if (!ui_on()) ui_show(1); keep(); } else if (ui_on() && !panel) ui_show(0); } /* the first loading is the title's art, its logo and line alone: no controls over it (a failure brings them back, for Back and Sources) */ }
@@ -901,14 +902,14 @@ static int can_seek(void) { extern int player_failed(void); return player_live()
 static void seek_here(double t) { if (!can_seek()) return; hold_for_seek(); player_seek_to(t); seekAt = app_now(); heldT = t; heldUntil = app_now() + 5; }
 static void pinch_set(const char *m) { extern void player_set_aspect(const char *m); if (!*m) return; int changed = strcmp(m, player_aspect()) != 0; player_set_aspect(m); { void video_size_mode(const char *mode); video_size_mode(m); }
   if (changed) { toast(!strcmp(m, "fill") ? T("Fill the screen") : !strcmp(m, "zoom") ? T("Zoom") : T("Original"), 900, NULL); pplat_haptic(); } }
-float phone_subs_room(void) { float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); if (pad() && SB_H > SB_W) return SB_W - 80; float k = clampf(panA.v, 0, 1), full = SB_W - 80, free = px - 60; return full + (free - full) * k; } /* the width the subtitles may take: the screen, or the room left of an open tray */
-void phone_subs_ass_fit(float *k, float *ox) { float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); if (pad() && SB_H > SB_W) { *k = 1; *ox = 0; return; } float t = clampf(panA.v, 0, 1); *k = 1 + ((px - 60) / SB_W - 1) * t; *ox = 40 * t; } /* the tray open: a styled frame shrunk whole into the room left of it (its signs keep their places in it, no line cut) */
-float phone_subs_dx(void) { float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); if (pad() && SB_H > SB_W) return 0; float k = clampf(panA.v, 0, 1); return (px / 2 - SB_W / 2) * k; } /* the tray open: the subtitles (and the style's sample) centred in the room left of it, so a style change is seen */
+float phone_subs_room(void) { { float r[4]; if (phone_film_area(r)) return r[2] - 80; } float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); if (pad() && SB_H > SB_W) return SB_W - 80; float k = clampf(panA.v, 0, 1), full = SB_W - 80, free = px - 60; return full + (free - full) * k; } /* the width the subtitles may take: the screen, or the room left of an open tray */
+void phone_subs_ass_fit(float *k, float *ox) { { float r[4]; if (phone_film_area(r)) { *k = fminf(r[2] / SB_W, r[3] / SB_H); *ox = r[0] + (r[2] - SB_W * *k) / 2; return; } } float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); if (pad() && SB_H > SB_W) { *k = 1; *ox = 0; return; } float t = clampf(panA.v, 0, 1); *k = 1 + ((px - 60) / SB_W - 1) * t; *ox = 40 * t; } /* the tray open: a styled frame shrunk whole into the room left of it (its signs keep their places in it, no line cut) */
+float phone_subs_dx(void) { { float r[4]; if (phone_film_area(r)) return r[0] + r[2] / 2 - SB_W / 2; } float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); if (pad() && SB_H > SB_W) return 0; float k = clampf(panA.v, 0, 1); return (px / 2 - SB_W / 2) * k; } /* the tray open: the subtitles (and the style's sample) centred in the room left of it, so a style change is seen */
 static float panTop(void) { float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); return py; }
 static float panRight(void) { float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); return px + pw; }
 static int in_panel(float x, float y) { if (panA.v < 0.5f) return 0; float px, py, pw, ph; pan_geo(&px, &py, &pw, &ph); return x >= px && (!pad() || x < px + pw) && y >= py && y <= py + ph; }
 static int on_bar(float x, float y) { return ui_on() && !panel && !live_now() && fabsf(y - barY()) < 54 && x >= barX0() - 40 && x <= barX1() + 40; }
-int phone_player_finger(const SDL_Event *e) {
+static int pp_finger(const SDL_Event *e) {
   float x = e->tfinger.x * SB_W, y = e->tfinger.y * SB_H; double now = e->tfinger.timestamp / 1000.0;
   if (G.on && e->tfinger.fingerId != Z.id) { /* another finger: a pinch (its own events) */
     if (e->type == SDL_FINGERDOWN && !Z.two && !locked && !panel && player_live() && !phone_fit_only()) { Z.two = 1; Z.id2 = e->tfinger.fingerId; Z.x2 = x; Z.y2 = y; Z.d0 = hypotf(Z.x2 - G.x, Z.y2 - G.y); if (Z.d0 < 40) Z.d0 = 40;
@@ -1009,7 +1010,7 @@ void phone_player_reset(void) { kbMuted = 0; ptrAt = -9; { void pplat_fullscreen
 int phone_player_ui(void) { return !locked && uiA.to > 0.5f; }
 /* a mouse or a trackpad over the film: moved, the controls come (and stay while it rests on them), they go as ever after;
    iOS's own pointer goes with them while the film plays (phone.c asks) */
-void phone_player_pointer(float x, float y) { (void)x; (void)y; ptrAt = app_now(); if (locked) { lockShownAt = app_now(); return; } extern int player_failed(void); if (!player_live() && !player_failed()) return; if (!ui_on() && !panel) ui_show(1); else keep(); }
+static void pp_pointer(float x, float y) { (void)x; (void)y; ptrAt = app_now(); if (locked) { lockShownAt = app_now(); return; } extern int player_failed(void); if (!player_live() && !player_failed()) return; if (!ui_on() && !panel) ui_show(1); else keep(); }
 int phone_player_pointer_hidden(void) { return player_live() && !locked && !ui_on() && !panel && uiA.v < 0.05f && !player_paused() && app_now() - ptrAt > 0.4; }
 /* a hardware keyboard over the film: Space (or Return) plays and pauses, the arrows go 10 s (with Shift a minute), up and
    down set the sound, F shows or hides the controls, M mutes, C turns the subtitles on and off (Esc and ⌘W: phone.c) */
@@ -1024,3 +1025,22 @@ int phone_player_hwkey(int sym, int shift) {
   if (sym == SDLK_m) { kbMuted = !kbMuted; int v = kbMuted ? 0 : (int)(100 * vBoost + 0.5f); video_set_volume(v, 120); sentVol = v; toast(kbMuted ? T("Sound off") : T("Sound on"), 1200, NULL); return 1; }
   if (sym == SDLK_c) { extern void player_subs_toggle(void); player_subs_toggle(); return 1; }
   return 0; } /* the bar and pills are up: the subtitles step above them */
+
+/* ---- a foldable partly open (the iPhone Duo): the film on one half, its controls on the other, as if that half were
+   the screen (src/phone/phone.c's band): stood like a laptop, the film above and the controls on the flat half below;
+   held as a book, the film on the leading half and the controls on the trailing one. The controls stay up there (they
+   have a half of their own, nothing to hide them from); a finger that lands on the film's half is the film's (nothing
+   to press there) and is let go whole, its moves and its lifting too ---- */
+static SDL_FingerID filmFingers[10]; static int nFilmFingers;
+static int film_finger(SDL_FingerID id, int add, int del) { for (int i = 0; i < nFilmFingers; i++) if (filmFingers[i] == id) { if (del) filmFingers[i] = filmFingers[--nFilmFingers]; return 1; } if (add && nFilmFingers < 10) filmFingers[nFilmFingers++] = id; return add; }
+void phone_player_draw(void) { float r[4]; if (!phone_controls_area(r)) { nFilmFingers = 0; pp_draw(); return; }
+  if (!locked) { if (!ui_on()) ui_show(1); keep(); }
+  { static int was; if (!was) fprintf(stderr, "[duo] the player split by the fold: controls at %.0f,%.0f %.0fx%.0f\n", r[0], r[1], r[2], r[3]); was = 1; }
+  ph_band_push(r[0], r[1], r[2], r[3]); gfx_clip_push(0, 0, SB_W, SB_H); pp_draw(); gfx_clip_pop(); ph_band_pop(); }
+int phone_player_finger(const SDL_Event *e) { float r[4]; if (!phone_controls_area(r) || (e->type != SDL_FINGERDOWN && e->type != SDL_FINGERMOTION && e->type != SDL_FINGERUP)) return pp_finger(e);
+  float x = e->tfinger.x * SB_W, y = e->tfinger.y * SB_H; SDL_FingerID id = e->tfinger.fingerId;
+  if (e->type == SDL_FINGERDOWN && (x < r[0] || y < r[1] || x > r[0] + r[2] || y > r[1] + r[3])) { film_finger(id, 1, 0); return 1; }
+  if (film_finger(id, 0, e->type == SDL_FINGERUP)) return 1;
+  SDL_Event c = *e; c.tfinger.x = (x - r[0]) / r[2]; c.tfinger.y = (y - r[1]) / r[3]; c.tfinger.dx = e->tfinger.dx * SB_W / r[2]; c.tfinger.dy = e->tfinger.dy * SB_H / r[3];
+  ph_band_push(r[0], r[1], r[2], r[3]); int ret = pp_finger(&c); ph_band_pop(); return ret; }
+void phone_player_pointer(float x, float y) { float r[4]; if (!phone_controls_area(r)) { pp_pointer(x, y); return; } ph_band_push(r[0], r[1], r[2], r[3]); pp_pointer(x - r[0], y - r[1]); ph_band_pop(); }

@@ -335,7 +335,14 @@ static void coll_check(void) {
   if (ix >= 0) { char a[16], b[16]; snprintf(a, sizeof a, "%d", ix + 1); snprintf(b, sizeof b, "%d", c->n); snprintf(CL.line, sizeof CL.line, "%s \xc2\xb7 %s", T2("Part {n} of {m}", "n", a, "m", b), CL.name); } else snprintf(CL.line, sizeof CL.line, "%s", CL.name); }
 static void tick(float dt) { coll_check(); timer_tick(&D.in, dt); faces_tick(); cast_tick();
   { static unsigned lv; unsigned lvNow = lib_version() + (tw_ver() * 2u + (unsigned)tw_on()) * 7919u; /* (Trakt's marks move it too) */ if (lv != lvNow) { lv = lvNow; if (D.ne && D.meta) { int *w = watched_map(); if (w) { free(D.watched); D.watched = w; } } } } } /* (watched marks follow the library: a film finished, the series caught up, earlier ones rewatched) */
+static Scroll R2; /* a book (a foldable partly open): the trailing half's own scroll (episodes, reviews) */
 static void draw(void) { ph_fly_ready(&D.it);
+  /* a foldable held as a book: two pages, as a book's. The title (its picture, its name, Play and the rest, its story,
+     its people) on the leading half, its episodes and reviews on the trailing one, each scrolled on its own; nothing on
+     the fold. The page is mirrored right to left, so the halves follow the reading */
+  float fa = 0, fb = 0; int split = ph_fold(&fa, &fb) == PH_FOLD_V && ph_fold_k() > 0.5f && fa >= 560 && SB_W - fb >= 560;
+  { static int was; if (split != was) { was = split; R2.pos = 0; R2.vel = 0; } }
+  if (split) phone_pane_push(0, fa);
   ph_drag(0, 0, SB_W, SB_H - INS_B - BAR_H, &D.v, 1); scroll_tick(&D.v);
   int wide = SB_W > SB_H; /* sideways (a tablet held flat), as on the TV: the picture fills the screen, the name, facts, pills and story on it */
   float y0 = -D.v.pos, coverH = SB_W * 9 / 16 + INS_T + 20; if (coverH > SB_H * 0.62f) coverH = SB_H * 0.62f; if (wide) coverH = SB_H; char buf[600];
@@ -416,6 +423,7 @@ static void draw(void) { ph_fly_ready(&D.it);
       { int nl = text_draw_wrapped(D.cast[i], x + fw / 2, y + fw + 10, fw + 10, 2, F_TINY, 600, WHITE_A(200), 0, ALIGN_CENTER, 22); if (D.role[i][0]) text_draw(D.role[i], x + fw / 2, y + fw + 12 + (nl > 1 ? 2 : 1) * 22, F_TINY - 2, 500, TXT3, 0, fw + 10, ALIGN_CENTER); } /* the part they play, faint, one line */
       { float pk = press_hv(x, y, fw, fh); if (pk > 0) gfx_circle(x + fw / 2, y + fw / 2, fw / 2, WHITE_A((int)(40 * pk))); } hit_act(x, y, fw, fh, face_act, i, 0); }
     y += fh + 20; }
+  float leftEnd = 0; if (split) { leftEnd = y + D.v.pos; phone_pane_pop(); phone_pane_push(fb, SB_W - fb); ph_drag(0, 0, SB_W, SB_H - INS_B - BAR_H, &R2, 1); scroll_tick(&R2); y = INS_T + 40 - R2.pos; }
   if (is_series()) {
     { float ew = text_width(T("Episodes"), FHEAD, 800, -0.3f); text_draw(T("Episodes"), PAD, y, FHEAD, 800, TXT, -0.3f, 0, ALIGN_START); float hw = SB_W - 2 * PAD - ew - 24; /* the hint beside the heading, on two lines when it needs them */
       if (best_on()) { const char *hl = T("Hold an episode to choose its stream"); float lh = text_line_height(F_TINY); int nl = text_wrap_count(hl, hw, 2, F_TINY, 600, 0); text_draw_wrapped(hl, SB_W - PAD, y + (nl > 1 ? 2 : 14), hw, 2, F_TINY, 600, TXT3, 0, ALIGN_END, lh); } } y += 60;
@@ -438,9 +446,11 @@ static void draw(void) { ph_fly_ready(&D.it);
     else for (int k = se->first; k < se->first + se->n; k++) y += ep_draw(k, PAD, y, 0, 0);
     gfx_offset_pop(); gfx_opacity_pop();
   }
-  y += 30; to_reviews(y + D.v.pos); y += reviews_draw(y);
+  y += 30; if (split) { y += reviews_draw(y); R2.max = y + R2.pos - (SB_H - INS_B - BAR_H) + 30; if (R2.max < 0) R2.max = 0; phone_pane_pop(); phone_pane_push(0, fa); y = leftEnd - D.v.pos; } /* (the trailing half done: the leading one's top bar and its scroll's end) */
+  else { to_reviews(y + D.v.pos); y += reviews_draw(y); }
   D.v.max = y + D.v.pos - (SB_H - INS_B - BAR_H) + 30;
   if (SL.on) sticky_logo(); else { char tb[300]; snprintf(tb, sizeof tb, "\001%s", D.it.name); top_bar(tb, 1, D.v.pos - coverH + 220); } /* (the logo docks at the top; a title with no logo keeps its name on the top's pill) */ /* (scrolled, the name's pill in its poster's colour) */
+  if (split) phone_pane_pop();
 }
 /* the title's logo stays: it scrolls with the page until its middle reaches the top's slot, then stays there, centred
    and smaller, on a pill of the bar's liquid glass (as the Library's name), the move tied to the scroll (back up: the

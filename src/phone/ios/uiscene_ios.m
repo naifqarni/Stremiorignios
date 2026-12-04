@@ -1,7 +1,8 @@
 /* The formatting is rough and I'm not going to bother. Pull requests that fix it are welcome; complaints without one help neither me nor the end user. */
-/* iPadOS's windows (UIScene). On an iPad the app is scene based (ios/Info.plist's UIApplicationSceneManifest~ipad:
-   the key is the iPad's alone, so a phone keeps the app's one window exactly as before; iOS 12 has no scenes and
-   ignores it). The app is one instance (one set of screens, one player): its window, SDL's, lives in one main scene
+/* The app's windows (UIScene). The app is scene based on every device (ios/Info.plist's UIApplicationSceneManifest):
+   an iPad's windows, the iPhone Duo's Split View and windows on its inner screen, and the iOS 27 SDK's rule (an app built
+   with it that is not scene based does not launch). A phone has one main window as before; iOS 12 has no scenes and
+   ignores it. The app is one instance (one set of screens, one player): its window, SDL's, lives in one main scene
    (tools/ios/sdl-scenes.patch puts it in the first); a second main window asked of iPadOS ("New Window") brings the
    app's own to the front instead; the film may have a window of its own (film_ios.m); a cable or mirroring's screen
    is a scene of its own role, where the film's view goes as before (video_ios.m, "another screen").

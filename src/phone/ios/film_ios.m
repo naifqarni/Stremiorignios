@@ -7,7 +7,8 @@
    AirPlay, its keys); a film libVLC plays gets a small bar of its own (play and pause, the time, a slider to seek,
    close). The app's subtitles are shown over it as plain lines (the player's own text, player_sub_text).
    Closing this window stops the film, its place kept (as closing the player does); a failure, or another film
-   started from the app's window, brings it back or replaces it there. Phones never have it (pplat_film_window_can). */
+   started from the app's window, brings it back or replaces it there. Phones never have it (pplat_film_window_can), except
+   the inner screen of a foldable (an iPhone Duo open: iOS gives it windows of its own, there alone). */
 #import <UIKit/UIKit.h>
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -113,7 +114,9 @@ API_AVAILABLE(ios(13.0)) @interface SBFilmVC : UIViewController <AVPlayerViewCon
 
 /* ---- the app's side ---- */
 int pplat_film_window_can(void) {
-  if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPad || !ios_scenes() || fState) return 0;
+  extern int pplat_foldable(void), pplat_regular_width(void); int pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+  if (!pad && !(pplat_foldable() && pplat_regular_width() == 1)) return 0; /* (an iPhone: only a foldable open, on its inner screen) */
+  if (!ios_scenes() || fState) return 0;
   if (@available(iOS 13.0, *)) { if (!UIApplication.sharedApplication.supportsMultipleScenes) return 0; } else return 0;
   extern int ios_ext_where(void); extern int ios_air_route(char *name, int cap); return ios_ext_where() == 0 && ios_air_route(NULL, 0) != 1; } /* (not while the film is on a TV) */
 void pplat_film_window_open(const char *title) { if (!pplat_film_window_can()) return;

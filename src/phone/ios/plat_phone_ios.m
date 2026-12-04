@@ -37,6 +37,9 @@
 static char assetDir[1024], dataDir[1024], docsDir[1024];
 static UIWindow *gWin; static UIViewController *gVC;
 UIWindow *ios_window(void) { return gWin; }
+/* the screen the app's window is on now: an iPhone Duo moves it from the outer screen to the inner one and back as it
+   folds (two screens, each its own size and pixels), so never cur_screen() for the app's own drawing */
+static UIScreen *cur_screen(void) { UIScreen *s = nil; if (@available(iOS 13.0, *)) s = gWin.windowScene.screen; if (!s) s = gWin.screen; return s ? s : UIScreen.mainScreen; }
 UIViewController *ios_vc(void) { return gVC; }
 const char *ios_docs_dir(void) { return docsDir; }
 
@@ -158,7 +161,7 @@ static void push_back(void) { SDL_Event e; SDL_zero(e); e.type = SDL_KEYDOWN; e.
 - (void)active:(NSNotification *)n {
   appActive = [n.name isEqualToString:UIApplicationDidBecomeActiveNotification]; tilt_on(appActive); orient_read();
   /* the player's brightness is the player's: the phone's own while the app is not in front */
-  if (fullOn && playerBright >= 0 && sysBright >= 0) UIScreen.mainScreen.brightness = appActive ? playerBright : sysBright;
+  if (fullOn && playerBright >= 0 && sysBright >= 0) cur_screen().brightness = appActive ? playerBright : sysBright;
   extern void ios_video_active(int on); ios_video_active(appActive);
   if (appActive && fullOn && !no_turn()) { if (@available(iOS 16.0, *)) ios_turn_landscape(0); else if (!UIInterfaceOrientationIsLandscape(UIApplication.sharedApplication.statusBarOrientation)) { [UIDevice.currentDevice setValue:@(UIInterfaceOrientationLandscapeRight) forKey:@"orientation"]; [UIViewController attemptRotationToDeviceOrientation]; } } /* (iOS 15: the older way, as the film's own turn below) */ /* (a film opened behind the lock screen, which holds the screen upright: sideways once the phone is open) */
 }
@@ -198,7 +201,7 @@ static int touch_watch(void *ud, SDL_Event *e) { (void)ud;
    fewer, nor under 1.5 on any; room to spare for four seconds steps it back up. A fast phone stays sharp, an old one
    stays smooth. ---- */
 static float drawScale; /* 0: not set yet (the screen's own) */
-float ios_draw_scale(void) { return drawScale > 0 ? drawScale : (float)UIScreen.mainScreen.nativeScale; }
+float ios_draw_scale(void) { return drawScale > 0 ? drawScale : (float)cur_screen().nativeScale; }
 static void draw_scale_set(float k) {
   UIView *v = gVC.view; if (!v || fabsf(k - ios_draw_scale()) < 0.01f) return;
   float was = ios_draw_scale(); drawScale = k; v.contentScaleFactor = k; [v setNeedsLayout]; [v layoutIfNeeded];
@@ -208,7 +211,7 @@ static void draw_scale_set(float k) {
 static void draw_scale_watch(double workSec, double period) {
   static double ema, overAt, underAt, changedAt; double now = CACurrentMediaTime(); if (!gVC || !ios_active()) { overAt = underAt = 0; return; }
   ema = ema <= 0 ? workSec : ema * 0.9 + workSec * 0.1; if (now - changedAt < 1.5) return; /* (just changed: its own frames first) */
-  float nat = (float)UIScreen.mainScreen.nativeScale, cur = ios_draw_scale(), floor = nat >= 2.5f ? 2.0f : nat < 1.5f ? nat : 1.5f;
+  float nat = (float)cur_screen().nativeScale, cur = ios_draw_scale(), floor = nat >= 2.5f ? 2.0f : nat < 1.5f ? nat : 1.5f;
   if (ema > period * 0.92) { underAt = 0; if (!overAt) overAt = now; else if (now - overAt > 1.0 && cur > floor + 0.01f) { draw_scale_set(fmaxf(floor, cur - 0.25f)); changedAt = now; overAt = 0; ema = 0; } }
   else if (ema < period * 0.55) { overAt = 0; if (!underAt) underAt = now; else if (now - underAt > 4.0 && cur < nat - 0.01f) { draw_scale_set(fminf(nat, cur + 0.25f)); changedAt = now; underAt = 0; ema = 0; } }
   else overAt = underAt = 0;
@@ -285,8 +288,9 @@ void plat_post_window(SDL_Window *w) {
     ios_vsync_start();
     if (getenv("SB_DEVLOG")) SDL_AddEventWatch(touch_watch, NULL); /* (development only: the touch log) */ /* (the frames paced by the screen's own refresh, at its fastest: 120 Hz where the panel has it) */
     fprintf(stderr, "[ios] %s\n", ios_scenes() ? "scenes: iPadOS's windows (the app's, the film's own, another screen's)" : "one window (no scenes)");
-    fprintf(stderr, "[ios] screen %.0fx%.0f points x%.2f, up to %d Hz\n", UIScreen.mainScreen.bounds.size.width, UIScreen.mainScreen.bounds.size.height, UIScreen.mainScreen.nativeScale, (int)UIScreen.mainScreen.maximumFramesPerSecond);
+    fprintf(stderr, "[ios] screen %.0fx%.0f points x%.2f, up to %d Hz\n", cur_screen().bounds.size.width, cur_screen().bounds.size.height, cur_screen().nativeScale, (int)cur_screen().maximumFramesPerSecond);
     orient_read(); tilt_on(1);
+    { extern void ios_fold_start(UIView *v); ios_fold_start(gWin); } /* a foldable: its hinge and its fold (fold_ios.m) */
     extern void ios_cover_show(void); ios_cover_show();
     extern void ios_freeze_watch_start(void); ios_freeze_watch_start();
   }
@@ -322,7 +326,7 @@ unsigned long plat_luna_subscribe_app(const char *uri, const char *payload, Plat
 int plat_luna_send_app(const char *uri, const char *payload) { (void)uri; (void)payload; return 0; }
 int plat_luna_send(const char *uri, const char *payload) { (void)uri; (void)payload; return 0; }
 void plat_pointer_visible(int on) { (void)on; } /* (a TV's pointer: none on a phone) */
-int plat_panel_lines(void) { CGRect r = UIScreen.mainScreen.nativeBounds; return (int)(r.size.width < r.size.height ? r.size.width : r.size.height); } /* the screen's short side, in pixels */
+int plat_panel_lines(void) { CGRect r = cur_screen().nativeBounds; return (int)(r.size.width < r.size.height ? r.size.width : r.size.height); } /* the screen's short side, in pixels */
 
 /* ---- the phone's part ---- */
 float pplat_density(void) { return ios_draw_scale(); } /* pixels a point (of the drawing: see "the drawing's resolution"): a point is Android's dp */
@@ -371,19 +375,19 @@ void pplat_multicast(int on) { (void)on; } /* (Android's Wi-Fi lock for broadcas
 /* the screen's brightness for the player (0..1; below 0: read only). iOS has one brightness for the whole phone: the
    phone's own is remembered at the player's first change and put back when the player closes or the app leaves the front */
 float pplat_brightness(float set) {
-  if (set >= 0) { if (sysBright < 0) sysBright = (float)UIScreen.mainScreen.brightness; playerBright = set < 0.01f ? 0.01f : set > 1 ? 1 : set; UIScreen.mainScreen.brightness = playerBright; return set; }
-  return playerBright >= 0 ? playerBright : (float)UIScreen.mainScreen.brightness;
+  if (set >= 0) { if (sysBright < 0) sysBright = (float)cur_screen().brightness; playerBright = set < 0.01f ? 0.01f : set > 1 ? 1 : set; cur_screen().brightness = playerBright; return set; }
+  return playerBright >= 0 ? playerBright : (float)cur_screen().brightness;
 }
 /* TEMPORARY [bright]: the screen's brightness and iOS's HDR boost, each time either changes (the user: brighter at every
    loader after an HDR film) */
-static void bright_log(const char *why) { float b = (float)UIScreen.mainScreen.brightness; float e = 1, pe = 1; if (@available(iOS 16.0, *)) { e = (float)UIScreen.mainScreen.currentEDRHeadroom; pe = (float)UIScreen.mainScreen.potentialEDRHeadroom; }
+static void bright_log(const char *why) { float b = (float)cur_screen().brightness; float e = 1, pe = 1; if (@available(iOS 16.0, *)) { e = (float)cur_screen().currentEDRHeadroom; pe = (float)cur_screen().potentialEDRHeadroom; }
   fprintf(stderr, "[bright] %s: screen %.3f, HDR boost %.2f (of %.2f), player's own %.3f, phone's kept %.3f, player %s\n", why, b, e, pe, playerBright, sysBright, fullOn ? "open" : "shut"); }
 static void bright_watch(void) { static NSTimer *t; if (t) return; __block float lb = -1, le = -1;
-  t = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *tm) { (void)tm; float b = (float)UIScreen.mainScreen.brightness, e = 1; if (@available(iOS 16.0, *)) e = (float)UIScreen.mainScreen.currentEDRHeadroom;
+  t = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *tm) { (void)tm; float b = (float)cur_screen().brightness, e = 1; if (@available(iOS 16.0, *)) e = (float)cur_screen().currentEDRHeadroom;
     if (fabsf(b - lb) > 0.004f || fabsf(e - le) > 0.02f) { lb = b; le = e; bright_log("changed"); } }]; }
 static void brightness_player(int on) { if (getenv("SB_DEVLOG")) { bright_watch(); bright_log(on ? "player opening" : "player closing"); }
-  if (on) { if (playerBright >= 0) { if (sysBright < 0) sysBright = (float)UIScreen.mainScreen.brightness; UIScreen.mainScreen.brightness = playerBright; } }
-  else if (sysBright >= 0) { UIScreen.mainScreen.brightness = sysBright; sysBright = -1; }
+  if (on) { if (playerBright >= 0) { if (sysBright < 0) sysBright = (float)cur_screen().brightness; cur_screen().brightness = playerBright; } }
+  else if (sysBright >= 0) { cur_screen().brightness = sysBright; sysBright = -1; }
 }
 /* the media volume (0..1; below 0: read only): iOS lets an app move it only through its own volume control, kept in
    the window out of sight (which also keeps the system's volume card away while the player shows its own) */
@@ -492,7 +496,7 @@ static pthread_mutex_t vsMu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t v
 @implementation SBVsync
 - (void)tick:(CADisplayLink *)l { (void)l; pthread_mutex_lock(&vsMu); vsCount++; pthread_cond_broadcast(&vsCv); pthread_mutex_unlock(&vsMu); }
 - (void)run { @autoreleasepool { CADisplayLink *l = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
-    if (@available(iOS 15.0, *)) { NSInteger hz = UIScreen.mainScreen.maximumFramesPerSecond; if (hz > 60) l.preferredFrameRateRange = CAFrameRateRangeMake(80, (float)hz, (float)hz); }
+    if (@available(iOS 15.0, *)) { NSInteger hz = cur_screen().maximumFramesPerSecond; if (hz > 60) l.preferredFrameRateRange = CAFrameRateRangeMake(80, (float)hz, (float)hz); }
     else if (@available(iOS 10.0, *)) l.preferredFramesPerSecond = 0; /* (the screen's own) */
     [l addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes]; vsOn = 1;
     for (;;) @autoreleasepool { [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:NSDate.distantFuture]; } } }
@@ -507,11 +511,21 @@ void ios_gl_guard(void) {
   if (!myGL) { myGL = [EAGLContext currentContext]; return; }
   if ([EAGLContext currentContext] != myGL) { [EAGLContext setCurrentContext:myGL]; if (glSwaps++ < 20) fprintf(stderr, "[ios] another OpenGL context was current on the drawing thread (%d): the app's own put back\n", glSwaps); }
 }
+/* a foldable folded or unfolded (or a window resized across an iPad's size): the window is on another screen, or is a
+   phone's size now where it was not. The ways it may turn follow (the inner screen of an iPhone Duo takes none, it
+   turns as it is held), and a film playing when it is folded turns the outer screen sideways for it, as when it opened */
+static void screen_watch(void) { static int lastNT = -1; static __weak UIScreen *lastS; if (!gWin) return; int nt = no_turn(); UIScreen *s = cur_screen();
+  if (nt == lastNT && s == lastS) return; int first = lastNT < 0; lastNT = nt; lastS = s; if (first) return;
+  fprintf(stderr, "[fold] the window is %s now (%.0fx%.0f points, a screen of %.0fx%.0f)\n", nt ? "a large screen's" : "a phone's size", gWin.bounds.size.width, gWin.bounds.size.height, s.bounds.size.width, s.bounds.size.height);
+  if (@available(iOS 16.0, *)) { [cur_vc() setNeedsUpdateOfSupportedInterfaceOrientations]; if (gWin.rootViewController != cur_vc()) [gWin.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations]; }
+  if (fullOn && !nt && appActive) { if (@available(iOS 16.0, *)) ios_turn_landscape(0); }
+  orient_read(); }
 void ios_frame_pace(void) {
   ios_beat++; /* (the freeze watch's sign that frames are drawn) */
   ios_gl_guard(); ios_film_tick(); /* (an iPad's film window: what it asked of the app, between two frames) */
+  { extern void ios_fold_tick(void); ios_fold_tick(); screen_watch(); } /* (a foldable: its fold, and the screen the window is on) */
   static double last, period; double now = CACurrentMediaTime(); if (now - last < 0.002) return; /* (asked twice in one frame: once) */
-  if (period <= 0) { NSInteger hz = UIScreen.mainScreen.maximumFramesPerSecond; period = 1.0 / (hz > 0 ? hz : 60); }
+  if (period <= 0) { NSInteger hz = cur_screen().maximumFramesPerSecond; period = 1.0 / (hz > 0 ? hz : 60); }
   if (last > 0 && getenv("SB_DYNRES")) draw_scale_watch(now - last, period); /* (off: on a phone tried it bought no speed and each step re-laid the page out mid-use; SB_DYNRES=1 brings it back) */
   if (vsOn) { pthread_mutex_lock(&vsMu); unsigned long c = vsCount; struct timespec ts; struct timeval tv; gettimeofday(&tv, NULL); long ns = tv.tv_usec * 1000L + 40000000L; /* (40 ms at most: a screen that stopped counting never holds the app) */
     ts.tv_sec = tv.tv_sec + ns / 1000000000L; ts.tv_nsec = ns % 1000000000L; while (vsCount == c) if (pthread_cond_timedwait(&vsCv, &vsMu, &ts)) break; pthread_mutex_unlock(&vsMu); }
@@ -638,20 +652,23 @@ static int island_model(float *top, float *w, float *h) { char m[64]; machine(m,
    own points); the model table above only when it gives none */
 int pplat_top_island(void);
 static int islAsked = -2; /* iOS's answer: -1 it gives none (no such property), 0 a notch or nothing, 1 an island */
-static int island_ios(float *top, float *w, float *h) { islAsked = -1; @try { UIScreen *sc = UIScreen.mainScreen; if (![sc respondsToSelector:NSSelectorFromString(@"_exclusionArea")]) return 0;
+static int island_ios(float *top, float *w, float *h) { islAsked = -1; @try { UIScreen *sc = cur_screen(); if (![sc respondsToSelector:NSSelectorFromString(@"_exclusionArea")]) return 0;
     id v = [sc valueForKey:@"_exclusionArea"]; if (![v isKindOfClass:NSValue.class]) return 0; CGRect r = [(NSValue *)v CGRectValue]; islAsked = 0;
     if (r.size.width < 60 || r.size.width > 200 || r.size.height < 20 || r.size.height > 60 || r.origin.y < 2 || r.origin.y > 30) return 0; /* (a notch's (wider, at the very top) or nothing: not an island) */
     islAsked = 1;
     *top = (float)r.origin.y; *w = (float)r.size.width; *h = (float)r.size.height; return 1; } @catch (NSException *e) { (void)e; return 0; } }
-int pplat_island_pt(float *top, float *w, float *h) { static int ok = -1; static float t, iw, ih; if (ok < 0) { float nt, nw, nh; { float it2, iw2, ih2; if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && island_ios(&it2, &iw2, &ih2) && pplat_top_island()) { t = it2; iw = iw2; ih = ih2; ok = 1; fprintf(stderr, "[ui] the Dynamic Island from iOS itself: %.2f, %.2f x %.2f points\n", t, iw, ih); } } if (ok == 1) { *top = t; *w = iw; *h = ih; return 1; } ok = island_model(&nt, &nw, &nh); if (!ok && pplat_top_island()) { nt = 14; nw = 125; nh = 37.33f; ok = 1; } /* (an island model not listed, iOS giving no rectangle: as the newest known) */
-    CGSize nb = UIScreen.mainScreen.nativeBounds.size, b = UIScreen.mainScreen.bounds.size; double f = 3.0 * fmin(b.width, b.height) / fmin(nb.width, nb.height); /* (the island's points in pixels (every island phone is @3x), then in the app's points) */
+static int islOk = -1, islTop = -1; static float islT, islW, islH; static __weak UIScreen *islScr; /* (per screen: a foldable's two each have their own island) */
+static void island_screen(void) { UIScreen *s = cur_screen(); if (s != islScr) { if (islScr) fprintf(stderr, "[ui] another screen (%.0fx%.0f points): its island asked again\n", s.bounds.size.width, s.bounds.size.height); islScr = s; islOk = -1; islTop = -1; } }
+int pplat_island_pt(float *top, float *w, float *h) { island_screen(); int ok = islOk; float t = islT, iw = islW, ih = islH; if (ok < 0) { float nt, nw, nh; { float it2, iw2, ih2; if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && island_ios(&it2, &iw2, &ih2) && pplat_top_island()) { t = it2; iw = iw2; ih = ih2; ok = 1; fprintf(stderr, "[ui] the Dynamic Island from iOS itself: %.2f, %.2f x %.2f points\n", t, iw, ih); } } if (ok == 1) { islOk = 1; islT = t; islW = iw; islH = ih; *top = t; *w = iw; *h = ih; return 1; } ok = island_model(&nt, &nw, &nh); if (!ok && pplat_top_island()) { nt = 14; nw = 125; nh = 37.33f; ok = 1; } /* (an island model not listed, iOS giving no rectangle: as the newest known) */
+    CGSize nb = cur_screen().nativeBounds.size, b = cur_screen().bounds.size; double f = 3.0 * fmin(b.width, b.height) / fmin(nb.width, nb.height); /* (the island's points in pixels (every island phone is @3x), then in the app's points) */
     t = (float)(nt * f); iw = (float)(nw * f); ih = (float)(nh * f); if (ok) fprintf(stderr, "[ui] the Dynamic Island at %.1f, %.1f x %.1f points (screen %.0f pt over %.0f px)\n", t, iw, ih, fmin(b.width, b.height), fmin(nb.width, nb.height)); }
+  islOk = ok; islT = t; islW = iw; islH = ih;
   if (!ok) return 0; *top = t; *w = iw; *h = ih; return 1; }
-int pplat_top_island(void) { static int v = -1; if (v < 0) { float a, b2, c; int phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+int pplat_top_island(void) { island_screen(); int v = islTop; if (v < 0) { float a, b2, c; int phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
     if (phone && island_model(&a, &b2, &c)) v = 1; /* (a model known to have one) */
     else if (!phone) v = 0;
     else { float t2, w2, h2; int ios = island_ios(&t2, &w2, &h2); if (islAsked >= 0) v = ios; /* (iOS says: an island, or a notch / nothing: never an island pill on a notched phone) */
-      else { CGSize z = UIScreen.mainScreen.bounds.size; int h = (int)fmax(z.width, z.height), w = (int)fmin(z.width, z.height); v = h >= 852 && h != 896 && h != 926 && (double)h / w > 2.0; } } /* (iOS gives no answer: by the screen's shape; every notched or SE phone is shorter, or 896 / 926) */ fprintf(stderr, "[ui] screen: %s\n", v ? "Dynamic Island" : "notch or status bar"); } return v; }
+      else { CGSize z = cur_screen().bounds.size; int h = (int)fmax(z.width, z.height), w = (int)fmin(z.width, z.height); v = h >= 852 && h != 896 && h != 926 && (double)h / w > 2.0; } } /* (iOS gives no answer: by the screen's shape; every notched or SE phone is shorter, or 896 / 926) */ fprintf(stderr, "[ui] screen: %s\n", v ? "Dynamic Island" : "notch or status bar"); islTop = v; } return v; }
 
 void pplat_status_hidden(int on) { on = on != 0; if (on == islHide) return; islHide = on; /* the Dynamic Island holds a page's name and is wide: the clock and battery fade out, as iOS does when the island widens */
   dispatch_async(dispatch_get_main_queue(), ^{ [UIView animateWithDuration:0.25 animations:^{ [gVC setNeedsStatusBarAppearanceUpdate]; }]; }); }

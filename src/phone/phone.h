@@ -16,7 +16,8 @@ extern float INS_T, INS_B, phDt;  /* the status bar and the gesture bar, in unit
 extern float phMiniH; /* the cast mini player's room over the bar (0 when none) */
 #define BAR_H (ph_tablet() ? 0.0f : 124.0f + phMiniH)   /* the floating bar and its margin, above INS_B (and the cast mini player's room when it is there); a tablet: none, its bar is at the top (its room is in INS_T) */
 int ph_tablet(void);
-#define PAD 28.0f
+extern float phSidePad; /* a foldable folded (the iPhone Duo's outer screen): the system's rail and the camera on a side edge, kept clear by every page's side margin (0 elsewhere: phone_layout) */
+#define PAD (28.0f + phSidePad)
 #define TXT RGB(0xe9, 0xe9, 0xee)
 #define TXT2 WHITE_A(168)
 #define TXT3 WHITE_A(118)
@@ -106,6 +107,31 @@ int   ph_tabw(void);               /* a tablet held sideways (the pages, not the
 int   ph_tablet_seen(void);        /* the tablet's layout was up once (an iPad in a narrow window now; never a phone) */
 const char *ph_td(const char *phone, const char *ipad); /* the words that name the device: T(ipad) on an iPad (its own keys in assets/i18n/<lang>.ipad.json), T(phone) on a phone and on Android */
 float ph_tk(void);                /* a tablet upright: how much bigger its cards and rows are (1 elsewhere) */
+/* ---- a foldable (the iPhone Duo): its fold, in the layout's units, where the pages draw. Folding or unfolding
+   resizes the window (the pages follow by their size, as in Split View); the posture is the hinge's. A fold top to
+   bottom (PH_FOLD_V: the device held as a book) parts the screen into a left and a right half; one across
+   (PH_FOLD_H: stood on a table, the lower half flat) into a top and a bottom one ---- */
+enum { PH_FOLD_NONE = 0, PH_FOLD_V = 1, PH_FOLD_H = 2 };
+int   ph_fold(float *a, float *b);  /* the fold while the device is partly open (two halves at an angle): its kind, and the
+                                       halves' edges a (where the first half ends) and b (where the second begins), in the
+                                       page's own units (x for PH_FOLD_V, y for PH_FOLD_H; a sheet's column taken off) */
+int   ph_fold_flat(float *a, float *b); /* the same, open flat too (where a fold is at all: what is laid out for it stays) */
+float ph_fold_k(void);              /* 0..1: how far the pages have moved to the fold (eased, as it opens or flattens) */
+int   ph_tabletop(void);            /* the player stood on a table: the film in the top half, its controls in the bottom one */
+int   ph_foldable(void);            /* the device has a hinge */
+int   ph_short(void);               /* a phone's screen much shorter than a phone's (the iPhone Duo's outer screen): less tall pictures */
+void  ph_band_push(float x, float y, float w, float h); /* draw (and touch) as if the screen were that part of it: the player's controls on their half */
+void  ph_band_pop(void);
+int   ph_band(float r[4], float *fullW, float *fullH); /* a band is up: where (screen units), and the screen's whole size */
+int   ph_book_player(void);         /* the player held as a book: the film on the leading half, its controls on the other */
+int   phone_film_area(float r[4]);  /* the film's part of the screen when the fold splits the player (screen units, never mirrored), else 0 */
+int   phone_controls_area(float r[4]); /* the controls' part then (the trailing or the lower half) */
+int   ph_rtl_mirror(void);
+int   pplat_hinge(float *deg);      /* the platform: -1 no hinge, 0 closed, 1 partly open, 2 fully open; the angle */
+int   pplat_fold(float r[4]);       /* the platform: the fold across the window, in pixels: 0 none, 1 active, 2 flat */
+unsigned pplat_fold_gen(void);      /* the platform: changes when the posture or the fold does */
+int   pplat_foldable(void);
+int   pplat_regular_width(void);    /* the platform: the window's width class, 1 regular, 0 compact, -1 not known */
 void  ph_bar_trail(const char *icon, HitFn act, float k); /* a tablet: the page's button on the top bar's line, at its right, k how far in (asked each frame) */
 void  ph_empty(float cy, const char *icon, const char *title, const char *sub); /* a tablet: an empty page's sign, name and words in the middle */
 uint32_t ph_mark_colour(int m);  /* a Taste mark's colour (Love red, Like green, Not for me orange) */

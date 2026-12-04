@@ -10,9 +10,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; TP="$ROOT/third_party"
 PRIV="${ORIGIN_BUILD:-$HOME/origin-build}"; IOSB="$PRIV/ios"; D="$IOSB/deps"
 MIN="${IOS_MIN:-15.0}"; CHECK="${CHECK:-}"
+SIM="${SIM:-}"; SIMT="${SIM:+-simulator}"   # SIM=1: for the Simulator (the iPhone Duo's own, Device Hub): arm64, its SDK, its own folders
 SDK="${IOS_SDK:-$IOSB/sdk/iPhoneOS.sdk}"
 VLC="${VLCKIT:-$IOSB/vlckit/MobileVLCKit-binary/MobileVLCKit.xcframework/ios-arm64_armv7_armv7s}"
-B="$ROOT/build/ios${CHECK:+-check}"; mkdir -p "$B/tp/ass" "$B/obj"
+B="$ROOT/build/ios${SIM:+-sim}${CHECK:+-check}"; mkdir -p "$B/tp/ass" "$B/obj"
 OPT="-O2 -gline-tables-only -fno-strict-aliasing -ffunction-sections -fdata-sections -ffile-prefix-map=$ROOT=/app -ffile-prefix-map=$PRIV=/deps"
 if [ -n "$CHECK" ]; then MSDK="$(xcrun --show-sdk-path 2>/dev/null || echo /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk)"
   TGT="-target arm64-apple-ios$MIN -isysroot $MSDK -Wno-incompatible-sysroot"
@@ -57,7 +58,12 @@ if [ -n "$CHECK" ]; then MSDK="$(xcrun --show-sdk-path 2>/dev/null || echo /Libr
 TC
   CHKINC="-I$CHK -I$CHKGL"; CHKINCM="-I$CHKGL"   # (the Objective-C is checked as Mac Catalyst: the SDK's own word on what it is)
 else [ -d "$SDK" ] || { echo "no iPhone SDK at $SDK: run tools/ios/sdk.py <Xcode_15.x.xip> first (or CHECK=1 to compile-check without it)"; exit 1; }
-  TGT="-target arm64-apple-ios$MIN -isysroot $SDK"; TGTM="$TGT"; CHKINC=""; CHKINCM=""; fi
+  TGT="-target arm64-apple-ios$MIN$SIMT -isysroot $SDK"; TGTM="$TGT"; CHKINC=""; CHKINCM=""
+  # the iPhone Duo's own layout (edge to edge on its inner screen, its regions) needs the iOS 27.1 SDK: an app built with
+  # an older one runs letterboxed at an old iPhone's size there and looks as if it worked. Refused here, never shipped
+  SDKV="$(/usr/libexec/PlistBuddy -c 'Print :Version' "$SDK/SDKSettings.plist" 2>/dev/null || plutil -extract Version raw "$SDK/SDKSettings.plist" 2>/dev/null || echo 0)"
+  [ "${SB_OLD_SDK:-0}" = 1 ] || python3 -c "import sys; v=[int(x) for x in sys.argv[1].split('.')[:2]]+[0]; sys.exit(0 if (v[0],v[1])>=(27,1) else 1)" "$SDKV" || { echo "the SDK at $SDK is iOS $SDKV: the iPhone Duo needs the iOS 27.1 SDK or newer (Xcode 27.1+; SB_OLD_SDK=1 builds anyway, without it)"; exit 1; }
+  echo "== SDK: iOS $SDKV${SIM:+ (Simulator)}"; fi
 CC="cc $TGT"; CXX="c++ $TGT"; AR=ar
 grep -q "SDL_GetPerformanceCounter(); if (pc0) dt" "$ROOT/src/main.c" || { echo "src/main.c: the phone's real-time frame clock (#ifdef SB_PHONE before the 60 Hz snap) is missing"; exit 1; }
 GITREV=$(git -C "$ROOT" rev-parse --short=10 HEAD 2>/dev/null || echo unknown)$(git -C "$ROOT" diff --quiet HEAD -- src 2>/dev/null || echo "+$(git -C "$ROOT" diff HEAD -- src | shasum | cut -c1-6)")
@@ -140,6 +146,7 @@ for f in "$TP"/crypto/*.c; do o="$B/tp/crypto_$(basename "${f%.c}").o"; [ -f "$o
 SCREENS=$(ls "$ROOT"/src/screens/*.c | grep -v -E '/(board|detail|cwmenu|lib|search|settings|login|livehub|whos|crashcard|pstudio|tasteoffer)\.c$')   # the phone has its own in their places
 CORE=$(ls "$ROOT"/src/core/*.c | grep -v -E '/(castlink)\.c$')   # (the TV's cast receiver: a phone is never one)
 PLATSRC=$(ls "$ROOT"/src/phone/ios/*.c "$ROOT"/src/phone/ios/*.m 2>/dev/null || true)
+SWIFTSRC=$(ls "$ROOT"/src/phone/ios/*.swift 2>/dev/null || true)   # (the iPhone Duo's reserved regions: UIKit's Swift overlay alone, duo_bridge.swift)
 # the flags each file is built with (version, release, the defines): changed since the last build, every object again (dates alone kept 1.2.0 in a 1.2.1 build)
 DEFS_NOW="$( { printf '%s' "$CFLAGS" | sed 's/-DSB_GITREV=[^ ]* //'; cat "$D/include/mbedtls/mbedtls_config.h" 2>/dev/null; } | shasum | cut -c1-40)"; # (and the TLS library's own settings: atv_ios.c reads its structures)
  [ "$(cat "$B/obj/.defs" 2>/dev/null)" = "$DEFS_NOW" ] || { rm -f "$B"/obj/*.o; mkdir -p "$B/obj"; echo "$DEFS_NOW" > "$B/obj/.defs"; echo "== build flags changed: every object built again"; }
@@ -151,6 +158,10 @@ for f in $CORE "$ROOT"/src/ui/*.c $SCREENS "$ROOT"/src/main.c "$ROOT"/src/phone/
       *) $CC $CFLAGS -c "$f" -o "$o" ;;
     esac
   fi; OBJS+=("$o"); done
+SWL=""; if [ -n "$SWIFTSRC" ] && [ -z "$CHECK" ]; then
+  SWC="$(xcrun --find swiftc)"; for f in $SWIFTSRC; do o="$B/obj/phone_ios_$(basename "${f%.swift}").swift.o"
+    if [ ! -f "$o" ] || [ "$f" -nt "$o" ]; then "$SWC" -target "arm64-apple-ios$MIN$SIMT" -sdk "$SDK" -O -parse-as-library -module-name SBDuo -file-prefix-map "$ROOT=/app" -c "$f" -o "$o"; fi; OBJS+=("$o"); done
+  SWL="-L$SDK/usr/lib/swift -L$(dirname "$SWC")/../lib/swift/$([ -n "$SIM" ] && echo iphonesimulator || echo iphoneos) -Wl,-rpath,/usr/lib/swift"; fi   # (the system's Swift runtime; the back-deployment parts from the toolchain)
 if [ -n "$CHECK" ]; then   # what the C objects still ask for that none of them (nor the two bundled libraries) has: the iOS layer's list, plus the libraries of build-deps.sh
   COBJ=(); for o in "${OBJS[@]}"; do [ -s "$o" ] && COBJ+=("$o"); done
   nm -g -U "${COBJ[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" 2>/dev/null | awk 'NF==3{print $3}' | sort -u > "$B/defined.txt"
@@ -162,7 +173,7 @@ LIBS="$D/lib/libSDL2.a $D/lib/libcurl.a $D/lib/libmbedtls.a $D/lib/libmbedx509.a
 for l in sbprev sbdl; do [ -f "$D/lib/lib$l.a" ] && LIBS="$LIBS $D/lib/lib$l.a"; done
 [ -f "$D/lib/libSDL2main.a" ] && LIBS="$LIBS $D/lib/libSDL2main.a"
 [ -f "$D/lib/sbengine.framework/sbengine" ] || echo "   (no torrent engine yet: tools/ios/build-deps.sh engine)"
-$CXX $OPT -fobjc-arc -fobjc-link-runtime -o "$B/StremioOrigin.dbg" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS -F"$VLC" -framework MobileVLCKit $FW -weak_framework CoreHaptics -lz -liconv -lresolv -lc++ -Wl,-dead_strip -Wl,-rpath,@executable_path/Frameworks
+$CXX $OPT -fobjc-arc -fobjc-link-runtime -o "$B/StremioOrigin.dbg" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS -F"$VLC" -framework MobileVLCKit $FW -weak_framework CoreHaptics $SWL -lz -liconv -lresolv -lc++ -Wl,-dead_strip -Wl,-rpath,@executable_path/Frameworks
 # the build's id: the program's own UUID (LC_UUID: what atos and dwarfdump --uuid match) over SBBUILDID's dots
 # (core/applog.c), so Share logs, a crash report (X-SB-Build) and its record name the build its addresses belong to
 python3 - "$B/StremioOrigin.dbg" <<'PY'
@@ -179,6 +190,9 @@ if u and i >= 0: d[i + 10:i + 42] = u.encode(); open(p, 'wb').write(d)
 print('== build id: %s' % (u[:12] if u and i >= 0 else 'not written'))
 PY
 strip -x -o "$B/StremioOrigin" "$B/StremioOrigin.dbg"
+# the SDK the program says it was built with (what iOS reads to decide how the iPhone Duo lays it out): 27.1 or newer
+BV="$(vtool -show-build "$B/StremioOrigin" 2>/dev/null | awk '$1 == "sdk" {print $2; exit}')"; echo "== built with SDK ${BV:-?} (vtool)"
+[ "${SB_OLD_SDK:-0}" = 1 ] || python3 -c "import sys; v=[int(x) for x in (sys.argv[1] or '0').split('.')[:2]]+[0]; sys.exit(0 if (v[0],v[1])>=(27,1) else 1)" "${BV:-0}" || { echo "the program's SDK is ${BV:-unknown}, not 27.1 or newer: refused"; exit 1; }
 # its dSYM (from the unstripped program: its debug map reads the objects), kept by build id where getlogs.js and
 # crashlist.js name a crash's addresses (tools/ios/keepsym.sh); a build that sends crash reports never goes without one
 bash "$ROOT/tools/ios/keepsym.sh" "$B/StremioOrigin.dbg" "$B/StremioOrigin" || { grep -q 'SB_CRASH_URL "[^"]' "$B/sbkeys.h" && { echo "a build that sends crash reports and no dSYM kept: stopped"; exit 1; }; echo "   (no dSYM kept for this build: its crashes give addresses only)"; }

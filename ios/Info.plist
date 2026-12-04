@@ -21,10 +21,11 @@
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 	<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 	<key>UIRequiresFullScreen</key><false/>
-	<!-- an iPad: iPadOS's windows (scenes, src/phone/ios/uiscene_ios.m): the app's own, and a film in a window of its own
-	     (film_ios.m); another screen's own. The keys are the iPad's alone (~ipad): a phone keeps the app's one window
-	     exactly as before, and iOS 12 ignores them -->
-	<key>UIApplicationSceneManifest~ipad</key><dict>
+	<!-- scenes (src/phone/ios/uiscene_ios.m), on every device: the app's own window, a film in a window of its own
+	     (film_ios.m, an iPad or an iPhone Duo's inner screen) and another screen's own. An app built with the iOS 27 SDK
+	     must be scene based on the iPhone too (UIKit stops the launch of one that is not), and the iPhone Duo's Split View
+	     and second windows are scenes. iOS 12 ignores it -->
+	<key>UIApplicationSceneManifest</key><dict>
 		<key>UIApplicationSupportsMultipleScenes</key><true/>
 		<key>UISceneConfigurations</key><dict>
 			<key>UIWindowSceneSessionRoleApplication</key><array>
@@ -35,7 +36,7 @@
 			<key>UIWindowSceneSessionRoleExternalDisplay</key><array><dict><key>UISceneConfigurationName</key><string>External</string><key>UISceneDelegateClassName</key><string>SBSceneDelegate</string></dict></array>
 		</dict>
 	</dict>
-	<key>NSUserActivityTypes~ipad</key><array><string>app.stremioorigin.film</string></array>
+	<key>NSUserActivityTypes</key><array><string>app.stremioorigin.film</string></array>
 	<!-- the launch picture: the app's mark on the dark page (iOS 14 on); older systems take the plain pictures below -->
 	<key>UILaunchScreen</key><dict><key>UIImageName</key><string>LaunchMark</string><key>UIImageRespectsSafeAreaInsets</key><false/></dict>
 	<key>UILaunchImages</key><array>@LAUNCHIMAGES@</array>

@@ -714,7 +714,19 @@ static float page_body(int pg, float y, const char **titleOut) { const char *tit
       break; }
   }  *titleOut = title; return y; }
 static Scroll sb; static int sbWas, sbGo, sbLanded; static float sbX; /* sb: a swipe back on a sub-page (its pos goes negative as the finger moves right); Back runs the same slide */
+/* a book (a foldable partly open, the fold upright): two panes, the list on the leading half and the page it opens on the
+   trailing one, each with its own scroll; the fold between them, nothing drawn on it */
+static int splitOn, splitPg = P_PLAY;
+static int set_split(float *fa, float *fb) { float a, b; if (ph_fold(&a, &b) != PH_FOLD_V || ph_fold_k() < 0.5f || a < 520 || SB_W - b < 520) return 0; *fa = a; *fb = b; return 1; }
+static void pane_page(int pg, float x, float w) { phone_pane_push(x, w); Scroll *v = &S.v[pg]; ph_drag(0, 0, SB_W, SB_H - INS_B - BAR_H, v, 1); scroll_tick(v);
+  float y = INS_T + 150 - v->pos; const char *title = T("Settings"); subPrevOn = 0; y = page_body(pg, y, &title);
+  if (subPrevOn) { float ph = (SB_W - 2 * PAD) * 9 / 16, pin = INS_T + 96; sub_preview_draw(ph < SB_H * 0.42f && subPrevY < pin ? pin : subPrevY); }
+  v->max = y + v->pos - (SB_H - INS_B - BAR_H) + 30; if (v->max < 0) v->max = 0; s_head(title, v->pos); phone_pane_pop(); }
+static void s_split(float fa, float fb) { nsw = nch = 0; ph_glass_grab_page(0);
+  if (S.page == P_MAIN) S.page = splitPg; splitPg = S.page; /* (the page shown stays the one opened: unfolded flat it is the page on its own, as it was) */
+  int pg = S.page; pane_page(P_MAIN, 0, fa); S.page = pg; pane_page(pg, fb, SB_W - fb); }
 static void s_draw(void) {
+  { float fa, fb; splitOn = set_split(&fa, &fb); if (splitOn) { sbGo = 0; sbX = 0; s_split(fa, fb); return; } }
   nsw = nch = 0; Scroll *v = &S.v[S.page]; ph_drag(0, 0, SB_W, SB_H - INS_B - BAR_H, v, 1); scroll_tick(v);
   /* a sub-page comes in from the right, the list goes back to the left */
   if (S.page != P_MAIN && !sbGo) { ph_drag(0, INS_T, SB_W, SB_H - INS_T - INS_B - BAR_H, &sb, 0); sb.free = 1; sb.max = 0; } /* (opened from elsewhere: the same slide, that page under it) */
@@ -741,7 +753,7 @@ static void s_draw(void) {
   if (under) gfx_offset_pop();
 }
 static void ar_done_go(void) { direct = 1; dscP = &phHome; dscId = SCR_HOME; if (!sb.drag) sbGo = 1; } /* (as a swipe back, to Home under it) */
-static int s_key(int k) { if (k == K_BACK) { if (ph_sheet_on()) return 0; if (direct && S.page == P_MAIN) { direct = 0; return 0; } /* back where it was opened from */ if (S.page != P_MAIN) { if (!sb.drag) sbGo = 1; return 1; } return 0; } /* (Back: the page slides away as the swipe takes it, onto the one under it) */ if (k == K_CH_UP) { S.v[S.page].pos = 0; return 1; } return 0; }
+static int s_key(int k) { if (k == K_BACK) { if (ph_sheet_on()) return 0; if (splitOn) { if (page_parent(S.page) != P_MAIN) { S.page = page_parent(S.page); return 1; } S.page = P_MAIN; direct = 0; return 0; } if (direct && S.page == P_MAIN) { direct = 0; return 0; } /* back where it was opened from */ if (S.page != P_MAIN) { if (!sb.drag) sbGo = 1; return 1; } return 0; } /* (Back: the page slides away as the swipe takes it, onto the one under it) */ if (k == K_CH_UP) { S.v[S.page].pos = 0; return 1; } return 0; }
 static void phSet_out(float k) { phone_out(s_draw, k); }
 static void s_leave(void) { direct = 0; }
 int ph_settings_direct(void) { return direct; }

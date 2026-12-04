@@ -60,6 +60,7 @@ static int fold_get(int activeOnly, float *a, float *b) { float r[4]; int st = p
   float A = kind == PH_FOLD_V ? x : y, B = kind == PH_FOLD_V ? x + w : y + h; /* (the whole screen's units first) */
   if (B - A < 32) { float m = (A + B) / 2; A = m - 16; B = m + 16; } /* (the fold's own line is thin, or 0 lying flat: a gutter either side, nothing drawn on the crease) */
   float span = kind == PH_FOLD_V ? (bandOn ? bandFullW : FULLW) : (bandOn ? bandFullH : SB_H); if (A < span * 0.2f || B > span * 0.8f) return 0; /* (a fold not near the middle: a window that holds only a part of the screen; nothing to part) */
+  if (kind == PH_FOLD_V && !bandOn && ph_rtl_mirror()) { float t = A; A = span - B; B = span - t; } /* (right to left the pages are drawn mirrored: the fold in the mirrored page's units, so x = 0 is the leading side) */
   float o = kind == PH_FOLD_V ? (bandOn ? bandX : colOn ? colX : 0) : (bandOn ? bandY : 0); /* (then the page's own: a sheet's column, the player's band) */
   if (a) *a = A - o; if (b) *b = B - o; return kind; }
 int ph_fold(float *a, float *b) { return fold_get(1, a, b); }
@@ -94,6 +95,7 @@ void phone_duo_check(void) { static int on = -1; if (on < 0) on = getenv("SB_DUO
   if (st == 1) { bad[nb][0] = r[0] / pxPerUnit; bad[nb][1] = r[1] / pxPerUnit; bad[nb][2] = r[2] / pxPerUnit; bad[nb][3] = r[3] / pxPerUnit; why[nb++] = "crosses division"; }
   { float o[32]; int n = pplat_occlusions(o, 8); for (int i = 0; i < n && nb < 10; i++) { bad[nb][0] = o[i * 4] / pxPerUnit; bad[nb][1] = o[i * 4 + 1] / pxPerUnit; bad[nb][2] = o[i * 4 + 2] / pxPerUnit; bad[nb][3] = o[i * 4 + 3] / pxPerUnit; why[nb++] = "under occlusion"; } }
   if (phSidePad > 0 && !phPlayerLayout) { float l, rr; pplat_insets_lr(&l, &rr); l /= pxPerUnit; rr /= pxPerUnit; if (l > 1) { bad[nb][0] = 0; bad[nb][1] = 0; bad[nb][2] = l; bad[nb][3] = SB_H; why[nb++] = "under rail"; } if (rr > 1) { bad[nb][0] = SB_W - rr; bad[nb][1] = 0; bad[nb][2] = rr; bad[nb][3] = SB_H; why[nb++] = "under rail"; } }
+  if (ph_rtl_mirror()) for (int k = 0; k < nb; k++) bad[k][0] = SB_W - bad[k][0] - bad[k][2]; /* (the regions are physical; the hit places are the mirrored page's own) */
   if (!nb) return; static unsigned long long seen[256]; static int ns;
   for (int i = 0; i < hit_count(); i++) { const Hit *h = hit_get(i); if (!h || h->shield || (!h->act && !h->focus)) continue;
     float x0 = fmaxf(h->x, 0), y0 = fmaxf(h->y, 0), x1 = fminf(h->x + h->w, SB_W), y1 = fminf(h->y + h->h, SB_H); if (x1 - x0 < 8 || y1 - y0 < 8) continue; /* (off the screen: nothing to press) */

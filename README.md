@@ -18,6 +18,7 @@
 - Home, Discover, Library and Search, with the addons from your Stremio account
 - Profiles: up to five people per account, with faces and an optional lock. They follow your Stremio account, and addons can be on or off per profile
 - Taste: Love, Like or Not for me, and a For you row on Home
+- Made for the iPhone Duo: the iPad's layout on its inner screen, nothing on the fold half open as a book, the film above its controls stood as a laptop
 - Made for iPad too: a floating tab bar and a sidebar, Settings in two panes, Split View, Slide Over and Stage Manager, a second window for the film, an external display, trackpad and keyboard shortcuts
 - Picture in picture when you leave the app, and AirPlay
 - Plays with iOS's own player where it can, so HDR10 and Dolby Vision show as the film has them; DTS and TrueHD sound is decoded in the app, lossless
@@ -37,7 +38,7 @@
 Install the `.ipa` from [Releases](https://github.com/stremio-origin/ios/releases) with Sideloadly, AltStore or SideStore. [Step by step](docs/install.md).
 
 ## Compatibility
-iOS and iPadOS 15 or later, on iPhone and iPad. Developed and tested on an iPhone running iOS 18. The iPhone Duo and other foldables are not supported for now. [More](docs/compatibility.md).
+iOS and iPadOS 15 or later, on iPhone and iPad. Developed and tested on an iPhone running iOS 18. The iPhone Duo is supported: both screens, and the book and laptop postures. [More](docs/compatibility.md).
 
 ## Privacy
 - Sign-in goes directly to Stremio. Your account stays on the iPhone.

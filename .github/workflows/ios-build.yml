@@ -129,13 +129,23 @@ jobs:
           U=$(xcrun simctl list devices available | grep -i "iPhone Duo" | head -1 | grep -o -E '[0-9A-F-]{36}'); echo "device $U"
           [ -n "$U" ] || { echo "no iPhone Duo simulator"; xcrun simctl list devices available; exit 1; }
           xcrun simctl boot "$U" || true; xcrun simctl bootstatus "$U" -b || true; xcrun simctl install "$U" "$APP"
-          for L in en ar; do for P in real folded flat book laptop; do
+          brew install artemnovichkov/tap/hinge || true
+          xcrun simctl io "$U" enumerate || true
+          # The simulator boots folded (only the outer screen lit). simctl has no fold command: the hinge tool sets the angle.
+          pose() { case "$1" in
+            folded) hinge orient portrait; hinge close;;
+            flat)   hinge orient portrait; hinge open;;           # inner screen wide, the fold upright and inactive
+            book)   hinge orient portrait; hinge 127;;            # half open, the fold upright
+            laptop) hinge orient landscape-left; hinge 110;;      # half open, the fold across
+            tall)   hinge orient landscape-left; hinge open;;     # inner screen tall, open flat
+          esac; sleep 10; hinge posture || true; }
+          for P in folded flat book laptop tall; do pose "$P" > "$OUT/pose-$P.txt" 2>&1; cat "$OUT/pose-$P.txt"
+          for L in en ar; do
             N="$L-$P"; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
-            E="SIMCTL_CHILD_SB_DUOCHECK=1 SIMCTL_CHILD_SB_LANG=$L SIMCTL_CHILD_SB_NOAMB=1"; [ "$P" = real ] || E="$E SIMCTL_CHILD_SB_POSTURE=$P"
+            E="SIMCTL_CHILD_SB_DUOCHECK=1 SIMCTL_CHILD_SB_LANG=$L SIMCTL_CHILD_SB_NOAMB=1"
             env $E xcrun simctl launch --stdout="$PWD/$OUT/$N.out" --stderr="$PWD/$OUT/$N.log" "$U" app.stremioorigin.ios || true
-            sleep 14
-            xcrun simctl io "$U" screenshot --display=primary "$OUT/$N-primary.png" 2>/dev/null || xcrun simctl io "$U" screenshot "$OUT/$N.png" || true
-            xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/$N-primary-1.png" 2>/dev/null || true
+            sleep 16
+            for D in primary primary-1 1 2 3; do xcrun simctl io "$U" screenshot --display=$D "$OUT/$N-d$D.png" 2>/dev/null || true; done
             xcrun simctl spawn "$U" log show --last 30s --style compact --predicate 'process == "StremioOrigin"' > "$OUT/$N.oslog" 2>/dev/null || true
             xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
             echo "== $N"; cat "$OUT/$N.log" "$OUT/$N.out" "$OUT/$N.oslog" 2>/dev/null | grep -E "\[duo\]|\[phone\] layout|\[ui\] window" | head -12 || true

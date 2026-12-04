@@ -1470,7 +1470,12 @@ static void page_draw(void) {
       if (xmv.kind == NAV_SLIDE) gfx_offset_push(90 * xmv.dx * (1 - k), 0);
 #endif
       else { float s0 = xmv.kind == NAV_ZOOM ? 0.9f : 1.07f, sc = s0 + (1 - s0) * k; gfx_scale_push(sc, sc, xmv.x, xmv.y); } }
+#ifdef SB_PHONE
+    { extern int ph_laptop(float *a); float la; int lap = ph_laptop(&la), hn = hit_count(); if (lap) gfx_clip_push(0, 0, SB_W, la); /* (a foldable stood like a laptop: the page in the upper half, cut at the fold) */
+      screens[SCR]->draw(); if (lap) { gfx_clip_pop(); hit_clip_y(hn, -1e9f, la); } }
+#else
     screens[SCR]->draw();
+#endif
     if (mv) { if (xmv.kind == NAV_SLIDE) gfx_offset_pop(); else gfx_scale_pop(); }
     if (a < 1) gfx_opacity_pop(); }
 #ifdef SB_PHONE

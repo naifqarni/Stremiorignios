@@ -518,6 +518,17 @@ int main(int argc, char **argv) {
       if (!strcmp(md, "dl")) { extern void ph_dl_prefs(double *mbps, int *res, int *hdr); double mb; int res, hdr; ph_dl_prefs(&mb, &res, &hdr); best_cap_next(mb); best_limits_next(res, hdr); best_for_download_next(); }
       best_choose(ty, vd, strcmp(ty, "series") ? 100 : 45, bf_status, bf_done, NULL); }
     if (frame == 90 && getenv("SB_OPEN_LIVE")) app_go(SCR_LIVE, NULL, 0); /* development: straight to the channels page */
+#ifdef SB_PHONE
+    { const char *pg = getenv("SB_PAGE"); /* development and CI (the iPhone Duo's screenshots): SB_PAGE=home|search|title|settings|player|sheet; signed out, "Not now" first */
+      if (pg && frame == 60 && SCR == SCR_LOGIN) app_go(SCR_HOME, NULL, 1);
+      if (pg && frame == 150) { extern void ph_settings_dev_sheet(void); DetailParams dp; memset(&dp, 0, sizeof dp);
+        if (!strcmp(pg, "search")) app_go(SCR_SEARCH, NULL, 0);
+        else if (!strcmp(pg, "title")) { snprintf(dp.it.type, sizeof dp.it.type, "movie"); snprintf(dp.it.id, sizeof dp.it.id, "tt1254207"); app_go(SCR_DETAIL, &dp, 0); }
+        else if (!strcmp(pg, "settings")) app_go(SCR_SET, NULL, 0);
+        else if (!strcmp(pg, "sheet")) ph_settings_dev_sheet();
+        else if (!strcmp(pg, "player")) { Stream st; memset(&st, 0, sizeof st); snprintf(st.url, sizeof st.url, "%s", getenv("SB_PAGE_URL") ? getenv("SB_PAGE_URL") : "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"); snprintf(st.name, sizeof st.name, "Dev\n1080p"); snprintf(st.title, sizeof st.title, "Big Buck Bunny"); snprintf(st.addon, sizeof st.addon, "Dev"); app_play(&st, "movie", "tt1254207", "", 0); }
+        fprintf(stderr, "[dev] page %s\n", pg); } }
+#endif
     if (frame == (getenv("SB_OPEN_AT") ? atoi(getenv("SB_OPEN_AT")) : 120) && getenv("SB_OPEN")) { /* development: SB_OPEN="detail:movie:tt0241527" | "lib" | "coll:t1241" opens that screen */
       const char *o = getenv("SB_OPEN"); DetailParams dp; memset(&dp, 0, sizeof dp);
       if (!strncmp(o, "rev:", 4)) { Item ri; memset(&ri, 0, sizeof ri); char ty[16]; char rid[64]; int ss = 0, ee = 0; /* (development: SB_OPEN="rev:series:tt123:1:2" opens an episode's reviews, "rev:movie:tt123" a film's) */

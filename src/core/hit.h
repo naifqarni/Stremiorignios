@@ -15,6 +15,7 @@ void hit_act(float x, float y, float w, float h, HitFn act, int a, int b);  /* a
 const Hit *hit_at(float x, float y);                   /* the topmost one, or NULL */
 int  hit_same(const Hit *a, const Hit *b);             /* the same element (not the same rect) */
 #ifdef SB_PHONE
-const Hit *hit_get(int i);                             /* the i-th registered (a phone's keyboard: its focus ring walks them) */
+const Hit *hit_get(int i);
+void hit_clip_y(int from, float y0, float y1);                             /* the i-th registered (a phone's keyboard: its focus ring walks them) */
 #endif
 #endif

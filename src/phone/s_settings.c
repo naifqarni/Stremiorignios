@@ -764,3 +764,4 @@ void ph_settings_open_rows(void) { app_go(SCR_SET, NULL, 0); S.page = P_ROWS; if
 void ph_settings_dev(const char *a) { ph_settings_open_about(); if (!strcmp(a, ":logs")) logs_act(0, 0); else if (!strcmp(a, ":check")) check_act(0, 0); else if (!strcmp(a, ":news")) news_act(0, 0); } /* (development: SB_OPEN="about", "about:logs", "about:check") */
 void settings_open_about(void) { ph_settings_open_about(); }
 void settings_open_usb(void) { app_go(SCR_SET, NULL, 0); }
+void ph_settings_dev_sheet(void) { app_go(SCR_SET, NULL, 0); ph_sheet_open(&addSheet); } /* (development and CI: SB_PAGE=sheet, a sheet up over Settings: Add an addon) */

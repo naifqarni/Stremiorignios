@@ -132,14 +132,15 @@ jobs:
           for L in en ar; do for P in real folded flat book laptop; do
             N="$L-$P"; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
             E="SIMCTL_CHILD_SB_DUOCHECK=1 SIMCTL_CHILD_SB_LANG=$L SIMCTL_CHILD_SB_NOAMB=1"; [ "$P" = real ] || E="$E SIMCTL_CHILD_SB_POSTURE=$P"
-            env $E xcrun simctl launch --console-pty "$U" app.stremioorigin.ios > "$OUT/$N.log" 2>&1 & LP=$!
+            env $E xcrun simctl launch --stdout="$PWD/$OUT/$N.out" --stderr="$PWD/$OUT/$N.log" "$U" app.stremioorigin.ios || true
             sleep 14
             xcrun simctl io "$U" screenshot --display=primary "$OUT/$N-primary.png" 2>/dev/null || xcrun simctl io "$U" screenshot "$OUT/$N.png" || true
             xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/$N-primary-1.png" 2>/dev/null || true
-            kill $LP 2>/dev/null || true; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
-            echo "== $N"; grep -E "^\[duo\]|\[phone\] layout|\[ui\] window" "$OUT/$N.log" | head -12 || true
+            xcrun simctl spawn "$U" log show --last 30s --style compact --predicate 'process == "StremioOrigin"' > "$OUT/$N.oslog" 2>/dev/null || true
+            xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
+            echo "== $N"; cat "$OUT/$N.log" "$OUT/$N.out" "$OUT/$N.oslog" 2>/dev/null | grep -E "\[duo\]|\[phone\] layout|\[ui\] window" | head -12 || true
           done; done
-          echo "== fold check"; grep -h "\[duo\] FAIL" "$OUT"/*.log | sort | uniq -c | sort -rn | head -40 || echo "no FAIL lines"
+          echo "== fold check"; cat "$OUT"/*.log "$OUT"/*.out "$OUT"/*.oslog 2>/dev/null | grep -o "\[duo\] FAIL.*" | sort | uniq -c | sort -rn | head -40 || echo "no FAIL lines"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: duo-simulator, path: duo-shots, if-no-files-found: ignore }

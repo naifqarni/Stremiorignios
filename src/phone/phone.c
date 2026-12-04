@@ -116,7 +116,15 @@ void phone_duo_check(void) { static int on = -1; if (on < 0) on = getenv("SB_DUO
 static void fold_tick(void) { static unsigned g; unsigned n = pplat_fold_gen(); if (n == g) return; g = n; if (lastDw <= 0) return;
   float a = 0, b = 0; int k = ph_fold_flat(&a, &b); fprintf(stderr, "[phone] the fold %s (%.0f..%.0f), the pages laid out again\n", !k ? "none" : ph_fold(NULL, NULL) ? (k == PH_FOLD_V ? "a book" : "on a table") : "flat", a, b);
   phone_relayout(); } /* the posture changed (the window's size did not): the layout again (a tablet's room on the inner screen once the hinge is known, the film to its half) */
+int ph_editing(void);
+/* the window made shorter by the keyboard (the iPhone Duo's inner screen, a window that gives way to it): the same
+   size of things and the same layout, only the page shorter, never laid out as a smaller screen (everything shrank) */
+static int fw, fh, fp, ft; static float fu, fW; /* the last layout laid out whole */
+static int kbKeep(int dw, int dh) { int pl = phPlayerLayout;
+  if (dw == fw && dh < fh && dh > fh * 0.35f && fp == pl && ph_editing() && fu > 0) { pxPerUnit = fu; tabRaw = ft; sb_layout_w = fW; sb_layout_h = floorf(dh / pxPerUnit); fprintf(stderr, "[phone] the keyboard made the window %dx%d: the layout kept, the page shorter\n", dw, dh); return 1; }
+  return 0; }
 void phone_layout(int dw, int dh) { lastDw = dw; lastDh = dh; padPl = phPlayerLayout && pad_dev(dw, dh);
+  if (kbKeep(dw, dh)) { float t, b; pplat_insets(&t, &b); insT0 = t / pxPerUnit; INS_T = insT0 + top_room(); insBReal = INS_B = b / pxPerUnit; insAt = app_now(); video_set_surface(dw, dh); return; }
   if (padPl) { /* the player on a tablet, any shape (upright, sideways, a window of Stage Manager): the phone's player
                   units (900 rows over a 430 pt phone) grown a little with the screen (held further off: 11" an eighth,
                   13" a fifth), the short side deciding both ways so a turn keeps their size; never fewer than 960
@@ -133,7 +141,7 @@ void phone_layout(int dw, int dh) { lastDw = dw; lastDh = dh; padPl = phPlayerLa
     float d = pplat_density(); float dp = d > 0 ? dw / d : 411; sb_layout_w = floorf(clampf(dp * 1.75f, 640, 1800)); pxPerUnit = dw / sb_layout_w; sb_layout_h = floorf(dh / pxPerUnit);
     tabRaw = !phPlayerLayout && !lap_shape() && ((sb_layout_w >= 1250 && sb_layout_h >= 950) || (pplat_foldable() && pplat_regular_width() == 1 && sb_layout_w >= 1100 && sb_layout_h >= 950)); /* (a foldable's inner screen upright, 669 points across: an iPad's room as iOS says it is (regular width), though narrower than the mini) */
     if (tabRaw && !tab_off() && sb_layout_w > TABW_H) { sb_layout_w = floorf(TABW_H + (sb_layout_w - TABW_H) * 0.4f); pxPerUnit = dw / sb_layout_w; sb_layout_h = floorf(dh / pxPerUnit); } } /* a tablet upright: things grow as they do sideways (the short side decides both ways), so a turn keeps their size: 11" a fifth bigger, 13" a third; the mini (1302 across) stays a tablet, a 13" Split View half (1204) a phone */
-  float t, b; pplat_insets(&t, &b); insT0 = t / pxPerUnit; INS_T = insT0 + top_room(); insBReal = INS_B = b / pxPerUnit; insAt = app_now();
+  float t, b; pplat_insets(&t, &b); insT0 = t / pxPerUnit; INS_T = insT0 + top_room(); insBReal = INS_B = b / pxPerUnit; insAt = app_now(); fw = dw; fh = dh; fp = phPlayerLayout; ft = tabRaw; fu = pxPerUnit; fW = sb_layout_w; /* (kept: the keyboard may shorten the window next) */
   { float l, r; pplat_insets_lr(&l, &r); rail_set(l, r); } /* (a foldable: its rail and camera at a side, the pages' margins clear of them on both sides (the page is mirrored right to left); any other phone as it was, its sideways island drawn under) */
   video_set_surface(dw, dh); extern void player_layout_changed(void); player_layout_changed(); /* the picture placed for the new shape (the plane reads it in the new pixels) */
   fprintf(stderr, "[phone] layout %.0fx%.0f for %dx%d, bars %.0f / %.0f\n", sb_layout_w, sb_layout_h, dw, dh, INS_T, INS_B);

@@ -1,0 +1,79 @@
+# Builds the unsigned iPhone and iPad .ipa on GitHub's macOS runner with Xcode 27.1 (the iOS 27.1 SDK: the iPhone Duo's
+# own layout, its hinge and its fold). The libraries come from their public sources, as tools/ios/build-deps.sh builds
+# them; no private keys file (no built-in Trakt/TMDB keys, crash reports off). The .ipa is signed by the tool that
+# installs it (Sideloadly, AltStore, SideStore), as the Releases' one.
+name: iOS build
+on:
+  workflow_dispatch:
+  push:
+    branches: [ iphone-duo ]
+permissions:
+  contents: write
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      ORIGIN_BUILD: ${{ github.workspace }}/../origin-build
+      JOBS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 27.1
+        run: |
+          X=$(ls -d /Applications/Xcode_27.1*.app 2>/dev/null | grep -v -i release_candidate | head -1); [ -n "$X" ] || X=$(ls -d /Applications/Xcode_27.1*.app | head -1)
+          sudo xcode-select -s "$X"; xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version
+          echo "IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)" >> "$GITHUB_ENV"
+          echo "ORIGIN_BUILD=$(cd "$GITHUB_WORKSPACE/.." && pwd)/origin-build" >> "$GITHUB_ENV"
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+      - name: The iOS 27.1 SDK's foldable API (for the log)
+        run: |
+          H="$IOS_SDK/System/Library/Frameworks/UIKit.framework/Headers"
+          grep -l -E "Hinge|ReservedRegion" "$H"/*.h || true
+          for f in $(grep -l -E "Hinge|ReservedRegion" "$H"/*.h); do echo "=== $f"; cat "$f"; done > duo-headers.txt || true
+          grep -n -E "Hinge|ReservedRegion|reservedRegion" duo-headers.txt | head -150 || true
+      - uses: actions/upload-artifact@v4
+        with: { name: duo-headers, path: duo-headers.txt, if-no-files-found: ignore }
+      - name: Sources of the libraries
+        run: |
+          P="$ORIGIN_BUILD"; mkdir -p "$P/src" "$P/mac" "$P/ffmpeg" "$P/ios/vlckit" "$P/engine/deps"
+          curl -fsSL -o "$P/src/mbedtls-3.6.2.tar.bz2" https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2
+          curl -fsSL -o "$P/src/curl-8.11.1.tar.xz" https://curl.se/download/curl-8.11.1.tar.xz
+          curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-2.30.12/SDL2-2.30.12.tar.gz | tar -xz -C "$P/mac"
+          curl -fsSL https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz | tar -xJ -C "$P/ffmpeg"
+          V=$(curl -fsSL https://download.videolan.org/cocoapods/prod/ | grep -o 'MobileVLCKit-3\.[0-9.]*-[0-9a-f]*-[0-9a-f]*\.tar\.xz' | sort -V | tail -1); echo "VLCKit: $V"
+          curl -fsSL "https://download.videolan.org/cocoapods/prod/$V" | tar -xJ -C "$P/ios/vlckit"; ls "$P/ios/vlckit" "$P/ios/vlckit"/*/ | head
+          F=$(find "$P/ios/vlckit" -type d -path '*MobileVLCKit.xcframework/ios-arm64*' ! -path '*simulator*' | head -1); echo "VLCKIT=$F" >> "$GITHUB_ENV"; echo "VLCKit slice: $F"
+          git clone -q https://github.com/NuvioMedia/nuvio-engine "$P/engine/src"
+          curl -fsSL -o boost.tar.bz2 https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.bz2
+          echo "1bed88e40401b2cb7a1f76d4bab499e352fa4d0c5f31c0dbae64e24d34d7513b  boost.tar.bz2" | shasum -a 256 -c -
+          mkdir -p "$P/engine/deps/nuvio_boost-src"; tar -xjf boost.tar.bz2 -C "$P/engine/deps/nuvio_boost-src" --strip-components 1; rm boost.tar.bz2
+          git clone -q https://github.com/arvidn/libtorrent.git "$P/engine/deps/nuvio_libtorrent-src"
+          git -C "$P/engine/deps/nuvio_libtorrent-src" checkout -q 740a0b9aeabe00e762cc0efe4a0f27593db2550b
+          git -C "$P/engine/deps/nuvio_libtorrent-src" submodule update -q --init deps/try_signal
+          git clone -q https://github.com/GopeedLab/gopeed.git "$P/gopeed/src"; git -C "$P/gopeed/src" checkout -q --detach e0951de270dee2703bb5bea0e81832c7e701aeef
+          echo "GO=$(command -v go)" >> "$GITHUB_ENV"
+      - name: Libraries (SDL2, mbedTLS, curl)
+        run: tools/ios/build-deps.sh mbedtls curl sdl
+      - name: Libraries (torrent engine)
+        continue-on-error: true
+        run: tools/ios/build-deps.sh engine
+      - name: Libraries (downloader)
+        continue-on-error: true
+        run: tools/ios/build-deps.sh dl
+      - name: Libraries (seek previews and converter)
+        continue-on-error: true
+        run: tools/ios/build-deps.sh prev
+      - name: App
+        run: tools/ios/build.sh
+      - name: Package
+        run: tools/ios/ipa.sh && ls -l dist
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa, path: dist/*.ipa }
+      - name: Test release (the .ipa as a download)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="duo-test-${{ github.run_number }}"; IPA=$(ls dist/*.ipa | head -1); cp "$IPA" "dist/stremio-origin-ios-duo-test.ipa"
+          gh release create "$TAG" "dist/stremio-origin-ios-duo-test.ipa" --prerelease --target "${{ github.sha }}" --title "iPhone Duo test build ${{ github.run_number }}" --notes "Unsigned test build of branch ${{ github.ref_name }} (${{ github.sha }}). Install with Sideloadly, AltStore or SideStore."

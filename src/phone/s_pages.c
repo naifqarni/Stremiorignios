@@ -252,7 +252,7 @@ static void prog_line(DlRow *r, const Dl *dd, float x, float y, float w, int st,
   else if (tor) snprintf(l2, sizeof l2, "%s", pl); /* (no speed yet: finding peers) */
   if (compact) { char one[200]; snprintf(one, sizeof one, "%s%s%s", l1, l1[0] && l2[0] ? "  \xc2\xb7  " : "", l2); text_draw(one, x, y, F_TINY + 1, 600, TXT3, 0, w, ALIGN_START); return; }
   text_draw(l1, x, y, F_SMALL, 600, TXT2, 0, w, ALIGN_START); if (l2[0]) text_draw(l2, x, y + 32, F_SMALL - 1, 600, TXT3, 0, w, ALIGN_START); }
-static float dcX = PAD, dcW = -1; static int dcAnim, dcSnap; /* a tablet: the card's column (x, width), and its place eased (a card gone: the others glide into theirs) */
+static float dcX = 28.0f, dcW = -1; /* (PAD: a foldable's side margin is known only at run time) */ static int dcAnim, dcSnap; /* a tablet: the card's column (x, width), and its place eased (a card gone: the others glide into theirs) */
 static float dl_card(int i, float y, float ink) {
   const Dl *d = ph_dl_get(i); int n = ph_dl_count(); float x = dcW > 0 ? dcX : PAD, w = dcW > 0 ? dcW : SB_W - 2 * PAD; char key[260]; grp_key(d, key, sizeof key);
   int ne = d->group[0] ? grp_count(d) : 1, grp = ne > 1, emin = 9999, emax = 0;

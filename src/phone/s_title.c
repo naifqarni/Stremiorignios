@@ -345,14 +345,14 @@ static void draw(void) { ph_fly_ready(&D.it);
   if (split) phone_pane_push(0, fa);
   ph_drag(0, 0, SB_W, SB_H - INS_B - BAR_H, &D.v, 1); scroll_tick(&D.v);
   int wide = SB_W > SB_H; /* sideways (a tablet held flat), as on the TV: the picture fills the screen, the name, facts, pills and story on it */
-  float y0 = -D.v.pos, coverH = SB_W * 9 / 16 + INS_T + 20; if (coverH > SB_H * 0.62f) coverH = SB_H * 0.62f; if (wide) coverH = SB_H; char buf[600];
+  float y0 = -D.v.pos, coverH = SB_W * 9 / 16 + INS_T + 20; if (coverH > SB_H * 0.62f) coverH = SB_H * 0.62f; if (wide) coverH = SB_H; { extern int ph_laptop(float *a); float la; if (ph_laptop(&la) && wide) coverH = la; } /* (stood like a laptop: the picture the upper half, the page's own) */ char buf[600];
   const char *bg = sb_bg_mid(&D.it, buf, sizeof buf); GLuint tex = bg && *bg ? img_get_shaped(bg, (int)SB_W, (int)coverH, 0, wide ? 2 : 1) : 0; /* (sideways: the picture's own top kept, cut from the bottom only) */
   float py = y0 * 0.5f; if (py > 0) py = 0;
   if (!tex || !ph_picture(tex, 0, py, SB_W, coverH + (py < 0 ? 0 : 0), 0, WHITE_A(255))) ph_box(0, py, SB_W, coverH, 0);
   gfx_rrect_v(0, py + coverH * 0.3f, SB_W, coverH * 0.7f + 2, 0, col_alpha(PAGE | 0xff000000u, 0), PAGE | 0xff000000u);
   gfx_rrect_v(0, py, SB_W, INS_T + 100, 0, BLACK_A(120), BLACK_A(0));
   if (wide) for (int q = 0; q < 8; q++) { float u0 = q / 8.0f, u1 = (q + 1) / 8.0f, e0 = 1 - u0 * u0 * (3 - 2 * u0), e1 = 1 - u1 * u1 * (3 - 2 * u1); gfx_rrect_h(SB_W * 0.66f * u0, py, SB_W * 0.66f * (u1 - u0), coverH, 0, col_alpha(PAGE | 0xff000000u, e0 * 0.85f), col_alpha(PAGE | 0xff000000u, e1 * 0.85f)); } /* a shade from the left that the words sit on */
-  float y = wide ? y0 + INS_T + SB_H * (ph_tabw() ? 0.16f : 0.04f) : y0 + coverH - 70; /* (a phone sideways: from near the top, so its story is above the bar) */
+  float y = wide ? y0 + INS_T + coverH * (ph_tabw() ? 0.16f : 0.04f) : y0 + coverH - 70; /* (a phone sideways: from near the top, so its story is above the bar) */
   char lb[600]; const char *logo = sb_logo_of(&D.it, lb, sizeof lb); float lw = logo_w(), lh = lw * 0.36f, asp = 0;
   GLuint lt = logo && *logo ? img_get(logo, (int)lw, (int)lh, &asp) : 0;
   /* (each piece has its room from the start and fades in when it comes: nothing below it moves) */

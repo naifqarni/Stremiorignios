@@ -517,12 +517,13 @@ static struct { ParGuide g; int age; unsigned sess; double at; char id[SB_ID]; T
 static void on_pgn(const ParGuide *g, void *ud) { if ((unsigned)(uintptr_t)ud != PGN.sess || !g || !g->n || !player_live()) return;
   int sev = 0, mod = 0; for (int i = 0; i < g->n; i++) { sev += g->lvl[i] == PG_SEVERE; mod += g->lvl[i] == PG_MODERATE; }
   PGN.g = *g; PGN.age = sev >= 3 ? 18 : sev ? 16 : mod ? 13 : 7; PGN.at = app_now(); }
+static float title_drop(void);
 static void notice_draw(float osd) {
   extern const char *player_title_id(void); const char *id = player_title_id();
   if (strcmp(id, PGN.id)) { snprintf(PGN.id, sizeof PGN.id, "%s", id); PGN.at = 0; PGN.g.n = 0; PGN.sess++; tween_set(&PGN.a, 0); }
   static unsigned asked; if (asked != PGN.sess && player_live() && !player_is_trailer() && !strncmp(id, "tt", 2)) { asked = PGN.sess; parental_get(id, on_pgn, (void *)(uintptr_t)PGN.sess); } /* asked as the picture comes */
   int on = PGN.at > 0 && app_now() - PGN.at < 6.0 && !panel && posA.to < 0.5f; /* (never under the Position or Size bar) */ tween_to(&PGN.a, on ? 1 : 0, on ? 0.5f : 0.55f, EASE_CSS_EASE); tween_tick(&PGN.a, phDt); if (PGN.a.v < 0.004f) return;
-  float t = (float)(app_now() - PGN.at), h = 50, x = 40 + PM() + (1 - PGN.a.v) * -14, y = 24 + PM() + osd * (96 + 8 + 36 + 22); /* the controls up: under the title's logo and its line, out of their way */ char ag[8]; snprintf(ag, sizeof ag, "%d+", PGN.age);
+  float t = (float)(app_now() - PGN.at), h = 50, x = 40 + PM() + (1 - PGN.a.v) * -14, y = 24 + PM() + osd * (96 + 8 + 36 + 22 + title_drop()); /* the controls up: under the title's logo and its line, out of their way */ char ag[8]; snprintf(ag, sizeof ag, "%d+", PGN.age);
   float nw[PG_CATS]; for (int c = 0; c < PG_CATS; c++) nw[c] = text_width(parental_cat_name(c), 21, 600, 0);
   float bw = text_width(ag, 24, 800, 0) + 22, w = 8 + bw + 14; for (int i = 0; i < PGN.g.n; i++) w += nw[PGN.g.cat[i]] + 8 + 2 * 10 + 7 + (i + 1 < PGN.g.n ? 18 : 16);
   float fitK = w > SB_W - 80 - (osd > 0.5f ? 0 : 0) ? (SB_W - 80) / w : 1; gfx_scale_push(fitK, fitK, x, y); /* never cut by the screen's edge: smaller when long */
@@ -594,16 +595,20 @@ static void ext_layer(void) {
    episode's name) ---- */
 static char ageFor[96], ageLbl[32]; static unsigned ageSess;
 static void on_age(const Rating *r, void *ud) { if ((unsigned)(uintptr_t)ud != ageSess) return; char b[32]; rating_label(r, b, sizeof b); snprintf(ageLbl, sizeof ageLbl, "%s", r->rating[0] ? b : ""); }
+/* the title's room beside the top buttons too narrow (the controls on one half of a foldable held as a book): the title
+   goes under the buttons, the whole width */
+static float title_drop(void) { return SB_W - 680 - PM() < 360 ? TOPR * 2 + 36 : 0; }
 static void title_draw(float x, float maxW) {
+  float drop = title_drop(); if (drop > 0) maxW = SB_W - x - 48 - PM();
   extern const char *player_title_type(void); extern const char *player_title_id(void); extern void player_facts(char *out, size_t cap);
   const char *id = player_title_id(); if (strcmp(id, ageFor)) { snprintf(ageFor, sizeof ageFor, "%s", id); ageLbl[0] = 0; ageSess++; if (*id && !player_is_trailer()) rating_get(player_title_type(), id, on_age, (void *)(uintptr_t)ageSess); }
   float ta; { const LiveCard *c = live_card(); static Tween tA; static int init; if (!init) { init = 1; tween_set(&tA, 1); } tween_to(&tA, c->on && c->tuning && c->it && strcmp(c->it->id, id) ? 0 : 1, 0.22f, EASE_CSS_EASE); tween_tick(&tA, phDt); ta = tA.v; } /* switching channels: the one left fades away, the new one comes in when it plays */
   if (ta < 0.01f) return;
-  const char *lg = player_logo(); float lh = 96, lw = 560 < maxW ? 560 : maxW, asp = 0, ty = TOPY - 50; /* the logo, big enough to read at a glance */ GLuint t = lg && *lg ? img_get(lg, (int)lw, (int)lh, &asp) : 0;
+  const char *lg = player_logo(); float lh = 96, lw = 560 < maxW ? 560 : maxW, asp = 0, ty = TOPY - 50 + drop; /* the logo, big enough to read at a glance */ GLuint t = lg && *lg ? img_get(lg, (int)lw, (int)lh, &asp) : 0;
   if (t && asp > 0) { float w = lh * asp, h = lh; if (w > lw) { w = lw; h = w / asp; } gfx_image(t, x, ty + (lh - h) / 2, w, h, 0, WHITE_A((int)(255 * ta)), 0, 0, 1, 1); }
-  else text_draw(player_name(), x, ty + lh / 2 - text_line_height(36) / 2.0f, 36, 800, WHITE_A((int)(250 * ta)), -0.4f, maxW, ALIGN_START);
+  else text_draw(player_name(), x, ty + lh / 2 - text_line_height(36) / 2.0f, 36, 800, WHITE_A((int)(250 * ta)), -0.4f, maxW, ALIGN_LEFT);
   char f[300]; player_facts(f, sizeof f); float fy = ty + lh + 8, fx = x;
-  if (f[0]) { text_draw(f, fx + 1, fy + 2, 27, 700, BLACK_A((int)(120 * ta)), 0, maxW - 90, ALIGN_START); text_draw(f, fx, fy, 27, 700, WHITE_A((int)(235 * ta)), 0, maxW - 90, ALIGN_START); fx += text_width(f, 27, 700, 0) + 16; } /* (a faint shadow: readable on bright pictures) */
+  if (f[0]) { text_draw(f, fx + 1, fy + 2, 27, 700, BLACK_A((int)(120 * ta)), 0, maxW - 90, ALIGN_LEFT); text_draw(f, fx, fy, 27, 700, WHITE_A((int)(235 * ta)), 0, maxW - 90, ALIGN_LEFT); fx += text_width(f, 27, 700, 0) + 16; } /* (a faint shadow: readable on bright pictures) */
   if (ageLbl[0] && fx < x + maxW - 60) { float w = text_width(ageLbl, 20, 800, 0) + 18, h = text_line_height(27) + 2; gfx_ring(fx, fy - 1, w, h, 7, 1.5f, WHITE_A((int)(170 * ta))); text_draw(ageLbl, fx + 9, fy + h / 2 - text_line_height(20) / 2.0f - 1, 20, 800, WHITE_A((int)(220 * ta)), 0, 0, ALIGN_LEFT); } /* the age: a small outlined badge */
 }
 
@@ -745,8 +750,8 @@ static void pp_draw(void) {
     double t = G.mode == 4 || G.mode == 1 ? scrubT : heldT >= 0 ? heldT : pt; /* (no jump back while the seek lands) */ float x0 = barX0(), x1 = barX1(), by = barY(), bw = x1 - x0;
     int lv = live_now(); /* a live broadcast: LIVE in red where the time left was, the bar full, no knob */
     char tl[24], tr[24]; fmt(t, tl, sizeof tl); fmt(d > t ? d - t : 0, tr + 1, sizeof tr - 1); tr[0] = '-'; if (d <= 0) snprintf(tr, sizeof tr, "--:--");
-    if (lv) { snprintf(tr, sizeof tr, "%s", T("LIVE")); text_draw(tr, x1 + 24, by - text_line_height(26) / 2.0f + 2, 26, 800, RGB(0xff, 0x4d, 0x4d), 0.5f, 0, ALIGN_START); }
-    else { text_draw(tl, x0 - 24, by - text_line_height(26) / 2.0f + 2, 26, 700, WHITE_A(235), 0, 0, ALIGN_END); text_draw(tr, x1 + 24, by - text_line_height(26) / 2.0f + 2, 26, 700, WHITE_A(200), 0, 0, ALIGN_START); }
+    if (lv) { snprintf(tr, sizeof tr, "%s", T("LIVE")); text_draw(tr, x1 + 24, by - text_line_height(26) / 2.0f + 2, 26, 800, RGB(0xff, 0x4d, 0x4d), 0.5f, 0, ALIGN_LEFT); }
+    else { text_draw(tl, x0 - 24, by - text_line_height(26) / 2.0f + 2, 26, 700, WHITE_A(235), 0, 0, ALIGN_RIGHT); text_draw(tr, x1 + 24, by - text_line_height(26) / 2.0f + 2, 26, 700, WHITE_A(200), 0, 0, ALIGN_LEFT); /* (the player is never mirrored: its places are the screen's, right to left too) */ }
     float pd = d > 0 ? clampf((float)(t / d), 0, 1) : 0;
     if (lv) { gfx_rrect(x0, by - 5, bw, 10, 5, RGB(0xff, 0x4d, 0x4d)); } else {
     float pb = d > 0 ? (float)(player_buffered() / d) : 0; pb = clampf(pb, 0, 1); float th = G.mode == 4 || G.mode == 1 ? 14 : 10;

@@ -163,7 +163,7 @@ jobs:
             pose folded; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
             xcrun simctl spawn "$U" log stream --style compact --level debug --predicate 'process == "StremioOrigin"' > "$OUT/state-$PG.log" 2>&1 & LS=$!
             env SIMCTL_CHILD_SB_PAGE=$PG SIMCTL_CHILD_SB_PAGE_ID=tt$RANDOM$RANDOM SIMCTL_CHILD_SB_NOAMB=1 xcrun simctl launch "$U" app.stremioorigin.ios || true
-            sleep 25; for P in flat laptop book folded; do pose $P; sleep 6; xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/state-$PG-$P.png" 2>/dev/null || true; done
+            sleep 25; for P in flat laptop book folded; do pose $P; sleep 6; D=primary-1; [ "$P" = folded ] && D=primary; xcrun simctl io "$U" screenshot --display=$D "$OUT/state-$PG-$P.png" 2>/dev/null || true; done
             kill $LS 2>/dev/null || true; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
             echo "== state $PG"; grep -o "\[duo\] state.*" "$OUT/state-$PG.log" || echo "no state lines"
           done

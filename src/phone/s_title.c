@@ -345,7 +345,7 @@ static void draw(void) { ph_fly_ready(&D.it);
   if (split) phone_pane_push(0, fa);
   ph_drag(0, 0, SB_W, SB_H - INS_B - BAR_H, &D.v, 1); scroll_tick(&D.v);
   int wide = SB_W > SB_H; /* sideways (a tablet held flat), as on the TV: the picture fills the screen, the name, facts, pills and story on it */
-  float y0 = -D.v.pos, coverH = SB_W * 9 / 16 + INS_T + 20; if (coverH > SB_H * 0.62f) coverH = SB_H * 0.62f; if (wide) coverH = SB_H; { extern int ph_laptop(float *a); float la; if (ph_laptop(&la) && wide) coverH = la; } /* (stood like a laptop: the picture the upper half, the page's own) */ char buf[600];
+  float y0 = -D.v.pos, coverH = SB_W * 9 / 16 + INS_T + 20; if (coverH > SB_H * 0.62f) coverH = SB_H * 0.62f; if (wide) coverH = SB_H; { extern int ph_laptop(float *a); float la; if (ph_laptop(&la)) coverH = wide ? la : fminf(coverH, la * 0.5f); } /* (its name, facts and Play above the fold) */ /* (stood like a laptop: the picture the upper half, the page's own) */ char buf[600];
   const char *bg = sb_bg_mid(&D.it, buf, sizeof buf); GLuint tex = bg && *bg ? img_get_shaped(bg, (int)SB_W, (int)coverH, 0, wide ? 2 : 1) : 0; /* (sideways: the picture's own top kept, cut from the bottom only) */
   float py = y0 * 0.5f; if (py > 0) py = 0;
   if (!tex || !ph_picture(tex, 0, py, SB_W, coverH + (py < 0 ? 0 : 0), 0, WHITE_A(255))) ph_box(0, py, SB_W, coverH, 0);

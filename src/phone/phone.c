@@ -117,12 +117,14 @@ void phone_duo_check(void) { static int on = -1; if (on < 0) on = getenv("SB_DUO
   { float o[32]; int n = pplat_occlusions(o, 8); for (int i = 0; i < n && nb < 10; i++) { bad[nb][0] = o[i * 4] / pxPerUnit; bad[nb][1] = o[i * 4 + 1] / pxPerUnit; bad[nb][2] = o[i * 4 + 2] / pxPerUnit; bad[nb][3] = o[i * 4 + 3] / pxPerUnit; why[nb++] = "under occlusion"; } }
   if (phRailL + phRailR > 0 && !phPlayerLayout) { float l = phRailL, rr = phRailR; if (l > 1) { bad[nb][0] = 0; bad[nb][1] = 0; bad[nb][2] = l; bad[nb][3] = SB_H; why[nb++] = "under rail"; } if (rr > 1) { bad[nb][0] = SB_W - rr; bad[nb][1] = 0; bad[nb][2] = rr; bad[nb][3] = SB_H; why[nb++] = "under rail"; } }
   if (ph_rtl_mirror()) for (int k = 0; k < nb; k++) bad[k][0] = SB_W + 2 * phRailD - bad[k][0] - bad[k][2]; /* (the regions are physical; the hit places are the mirrored page's own) */
-  if (!nb) return; static unsigned long long seen[256]; static int ns;
+  if (!nb) return; static unsigned long long seen[256], cand[256]; static unsigned cat[256], checkNo; static int ns, nc, cstreak[256]; checkNo++;
   for (int i = 0; i < hit_count(); i++) { const Hit *h = hit_get(i); if (!h || h->shield || (!h->act && !h->focus)) continue;
     float x0 = fmaxf(h->x, 0), y0 = fmaxf(h->y, 0), x1 = fminf(h->x + h->w, SB_W), y1 = fminf(h->y + h->h, SB_H); if (x1 - x0 < 8 || y1 - y0 < 8) continue; /* (off the screen: nothing to press) */
-    if ((x1 - x0) * (y1 - y0) >= SB_W * SB_H * 0.5f) continue;
+    if ((x1 - x0) * (y1 - y0) >= SB_W * SB_H * 0.25f) continue; /* (a page's ground, pressed anywhere: most of it clear) */
     for (int k = 0; k < nb; k++) { float ix = fminf(x1, bad[k][0] + bad[k][2]) - fmaxf(x0, bad[k][0]), iy = fminf(y1, bad[k][1] + bad[k][3]) - fmaxf(y0, bad[k][1]); if (ix <= 4 || iy <= 4) continue;
-      unsigned long long key = (unsigned long long)(uintptr_t)(h->act ? (void *)h->act : (void *)h->focus) * 31u + (unsigned)(h->a * 7 + h->b) + (unsigned)k * 1000003u; int dup = 0; for (int q = 0; q < ns; q++) if (seen[q] == key) dup = 1; if (dup) continue; if (ns < 256) seen[ns++] = key;
+      unsigned long long key = (unsigned long long)(uintptr_t)(h->act ? (void *)h->act : (void *)h->focus) * 31u + (unsigned)(h->a * 7 + h->b) + (unsigned)k * 1000003u; key ^= (unsigned long long)((int)(x0 / 16) * 131 + (int)(y0 / 16) * 7919) << 20; /* (the same place) */ int dup = 0; for (int q = 0; q < ns; q++) if (seen[q] == key) dup = 1; if (dup) continue;
+      { int q = 0; for (; q < nc; q++) if (cand[q] == key) break; if (q == nc && nc < 256) { cand[nc] = key; cstreak[nc] = 0; cat[nc] = 0; nc++; } if (q >= 256) continue; cstreak[q] = cat[q] == checkNo - 1 ? cstreak[q] + 1 : 1; cat[q] = checkNo; if (cstreak[q] < 3) continue; } /* (still there three frames running: a page at rest, not one passing by (a sheet rising, the frame a page changes)) */
+      if (ns < 256) seen[ns++] = key;
       fprintf(stderr, "[duo] FAIL hit \"%s:%p/%d/%d\" %s at %.0f,%.0f %.0fx%.0f (page %d)\n", h->act ? "act" : "focus", h->act ? (void *)h->act : (void *)h->focus, h->a, h->b, why[k], h->x, h->y, h->w, h->h, (int)SCR); } } }
 static float page_scroll(void);
 static void fold_tick(void) { static unsigned g; unsigned n = pplat_fold_gen(); if (n == g) return; g = n; if (lastDw <= 0) return;

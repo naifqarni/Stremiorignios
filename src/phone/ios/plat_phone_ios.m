@@ -282,6 +282,10 @@ void plat_post_window(SDL_Window *w) {
        rest black, every time a field opened. The app moves its own page for the keyboard (KB_H): the view stays the window's */
     if (class_getInstanceMethod(c, @selector(updateKeyboard))) class_replaceMethod(c, @selector(updateKeyboard), imp_implementationWithBlock(^(UIViewController *vc) {
       UIView *v = vc.view; UIView *host = v.superview ? v.superview : (UIView *)v.window; if (!host) return; v.transform = CGAffineTransformIdentity; if (!CGRectEqualToRect(v.frame, host.bounds)) { fprintf(stderr, "[ios] keyboard: the view kept to its window (%.0fx%.0f)\n", host.bounds.size.width, host.bounds.size.height); v.frame = host.bounds; } }), "v@:");
+    /* SDL's own hidden field never brings up its keyboard: the app's fields are the system's own (pplat_field_show). SDL
+       took the system field's keyboard for its own (keyboardWillShow: keyboardVisible), and when the window moved to the
+       other screen (a fold) it raised its own keyboard again, over a film */
+    if (class_getInstanceMethod(c, @selector(showKeyboard))) class_replaceMethod(c, @selector(showKeyboard), imp_implementationWithBlock(^(UIViewController *vc) { (void)vc; }), "v@:");
     class_replaceMethod(c, @selector(shouldAutorotate), imp_implementationWithBlock(^BOOL(id s) { (void)s; return YES; }), "B@:");
     class_replaceMethod(c, @selector(prefersStatusBarHidden), imp_implementationWithBlock(^BOOL(id s) { (void)s; return fullOn || islHide ? YES : NO; }), "B@:");
     class_replaceMethod(c, @selector(preferredStatusBarUpdateAnimation), imp_implementationWithBlock(^NSInteger(id s) { (void)s; return (NSInteger)UIStatusBarAnimationFade; }), "q@:"); /* (the clock and battery fade, as when the island widens) */

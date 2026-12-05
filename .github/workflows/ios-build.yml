@@ -125,6 +125,7 @@ jobs:
       - name: Run on the iPhone Duo simulator, each posture
         continue-on-error: true
         run: |
+          set +e  # (one posture the hinge did not reach: the rest still run)
           APP=build/ios-sim/pkg/Payload/StremioOrigin.app; OUT=duo-shots; mkdir -p "$OUT"
           U=$(xcrun simctl list devices available | grep -i "iPhone Duo" | head -1 | grep -o -E '[0-9A-F-]{36}'); echo "device $U"
           [ -n "$U" ] || { echo "no iPhone Duo simulator"; xcrun simctl list devices available; exit 1; }
@@ -156,12 +157,13 @@ jobs:
         continue-on-error: true
         run: |
           OUT=duo-shots; U=$(xcrun simctl list devices booted | grep -i "iPhone Duo" | head -1 | grep -o -E '[0-9A-F-]{36}'); [ -n "$U" ] || exit 0
-          pose() { case "$1" in folded) hinge orient portrait; hinge close;; flat) hinge orient portrait; hinge open;; book) hinge orient portrait; hinge 127;; laptop) hinge orient landscape-left; hinge 110;; esac; sleep 8; }
+          pose() { case "$1" in folded) hinge orient portrait; hinge close;; flat) hinge orient portrait; hinge open;; book) hinge orient portrait; hinge 127;; laptop) hinge orient landscape-left; hinge 110;; esac || true; sleep 8; }
+          set +e
           for PG in player search; do
             pose folded; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
             xcrun simctl spawn "$U" log stream --style compact --level debug --predicate 'process == "StremioOrigin"' > "$OUT/state-$PG.log" 2>&1 & LS=$!
-            env SIMCTL_CHILD_SB_PAGE=$PG SIMCTL_CHILD_SB_NOAMB=1 xcrun simctl launch "$U" app.stremioorigin.ios || true
-            sleep 25; for P in flat laptop book; do pose $P; sleep 6; xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/state-$PG-$P.png" 2>/dev/null || true; done
+            env SIMCTL_CHILD_SB_PAGE=$PG SIMCTL_CHILD_SB_PAGE_ID=tt$RANDOM$RANDOM SIMCTL_CHILD_SB_NOAMB=1 xcrun simctl launch "$U" app.stremioorigin.ios || true
+            sleep 25; for P in flat laptop book folded; do pose $P; sleep 6; xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/state-$PG-$P.png" 2>/dev/null || true; done
             kill $LS 2>/dev/null || true; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
             echo "== state $PG"; grep -o "\[duo\] state.*" "$OUT/state-$PG.log" || echo "no state lines"
           done

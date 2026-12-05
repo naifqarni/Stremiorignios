@@ -1472,7 +1472,7 @@ static void page_draw(void) {
       else { float s0 = xmv.kind == NAV_ZOOM ? 0.9f : 1.07f, sc = s0 + (1 - s0) * k; gfx_scale_push(sc, sc, xmv.x, xmv.y); } }
 #ifdef SB_PHONE
     { extern int ph_laptop(float *a); float la; int lap = ph_laptop(&la), hn = hit_count(); if (lap) gfx_clip_push(0, 0, SB_W, la); /* (a foldable stood like a laptop: the page in the upper half, cut at the fold) */
-      screens[SCR]->draw(); if (lap) { gfx_clip_pop(); hit_clip_y(hn, -1e9f, la); } }
+      screens[SCR]->draw(); if (lap) { gfx_clip_pop(); hit_clip_y(hn, -1e9f, la); } { extern void phone_hits_fit(int from); phone_hits_fit(hn); } }
 #else
     screens[SCR]->draw();
 #endif
@@ -1486,7 +1486,7 @@ static void page_draw(void) {
 #endif
   if (xoutT.on && screens[xoutScr] && screens[xoutScr]->out) { int hn = hit_count(); sx_ghost(1); screens[xoutScr]->out(timer_x(&xoutT)); sx_ghost(0); hit_trim(hn); } /* seen leaving, never pointed at */
 #ifdef SB_PHONE
-  { extern void phone_bar_draw(void); phone_bar_draw(); } /* the phone: the bar of tabs at the bottom */
+  { extern void phone_bar_draw(void), phone_hits_fit(int from); int hb = hit_count(); phone_bar_draw(); phone_hits_fit(hb); } /* the phone: the bar of tabs at the bottom (its places to press off the rail and the fold too) */
 #else
   if (!skip || !strstr(skip, "bar")) topnav_draw();
 #endif

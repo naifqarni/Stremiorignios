@@ -20,6 +20,8 @@ const Hit *hit_at(float x, float y) { for (int i = n - 1; i >= 0; i--) { const H
 int hit_same(const Hit *a, const Hit *b) { return a && b && a->focus == b->focus && a->act == b->act && a->a == b->a && a->b == b->b && a->shield == b->shield; }
 const Hit *hit_find(const Hit *like) { for (int i = n - 1; i >= 0; i--) if (hit_same(&hits[i], like)) return &hits[i]; return NULL; }
 #ifdef SB_PHONE
+void hit_clip_x(int from, float x0, float x1) { for (int i = from < 0 ? 0 : from; i < n; i++) { Hit *t = &hits[i]; float a = t->x > x0 ? t->x : x0, b = t->x + t->w < x1 ? t->x + t->w : x1; if (b <= a) { t->w = 0; t->h = 0; } else { t->x = a; t->w = b - a; } } } /* (what lies past the screen's usable sides: not pressed) */
+void hit_cut_x(int from, float x0, float x1) { for (int i = from < 0 ? 0 : from; i < n; i++) { Hit *t = &hits[i]; float l = t->x, r = t->x + t->w; if (r <= x0 + 4 || l >= x1 - 4 || t->shield) continue; if (x0 - l >= r - x1) { t->w = x0 - l; } else { t->x = x1; t->w = r - x1; } if (t->w <= 0) { t->w = 0; t->h = 0; } } } /* (a fold across a place to press: its bigger side kept, the crease never pressed) */
 void hit_clip_y(int from, float y0, float y1) { for (int i = from < 0 ? 0 : from; i < n; i++) { Hit *t = &hits[i]; float a = t->y > y0 ? t->y : y0, b = t->y + t->h < y1 ? t->y + t->h : y1; if (b <= a) { t->w = 0; t->h = 0; } else { t->y = a; t->h = b - a; } } } /* (a page drawn cut at a line (a foldable stood like a laptop): what is past it is not pressed) */
 const Hit *hit_get(int i) { return i >= 0 && i < n ? &hits[i] : NULL; }
 #endif

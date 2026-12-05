@@ -100,6 +100,11 @@ int phone_controls_area(float r[4]) { if (!phPlayerLayout || bandOn) return 0; f
    "[duo] FAIL hit ..." (once each), so a run in each posture shows what still sits where it can't be pressed. A page's
    own background (a sheet's dim, half the screen or more) is not a place to press */
 __attribute__((weak)) int pplat_occlusions(float *r, int max) { (void)r; (void)max; return 0; }
+/* a page's places to press, kept where a finger can press them (a foldable): off the rail and the camera at a side,
+   never on the fold held as a book. In the hit places' own units (the page's, mirrored right to left) */
+void phone_hits_fit(int from) { if (phPlayerLayout) return; int mr = ph_rtl_mirror();
+  if (phSidePad > 0) { float l, r; pplat_insets_lr(&l, &r); l /= pxPerUnit; r /= pxPerUnit; float x0 = l, x1 = SB_W - r; /* (on the screen; a hit place is the page's x + phRailD, mirrored: SB_W + 2 phRailD - the screen's) */ if (mr) { float t = SB_W + 2 * phRailD - x1; x1 = SB_W + 2 * phRailD - x0; x0 = t; } hit_clip_x(from, x0, x1); }
+  float a, b; if (ph_fold(&a, &b) == PH_FOLD_V) hit_cut_x(from, a + phRailD, b + phRailD); }
 void phone_duo_check(void) { static int on = -1; if (on < 0) on = getenv("SB_DUOCHECK") != NULL; if (!on || pxPerUnit <= 0) return;
   float bad[12][4]; const char *why[12]; int nb = 0; float r[4]; int st = pplat_fold(r);
   if (st == 1) { bad[nb][0] = r[0] / pxPerUnit; bad[nb][1] = r[1] / pxPerUnit; bad[nb][2] = r[2] / pxPerUnit; bad[nb][3] = r[3] / pxPerUnit; why[nb++] = "crosses division"; }
@@ -323,7 +328,8 @@ __attribute__((weak)) int pplat_field_take(char *out, int cap) { (void)out; (voi
 __attribute__((weak)) void pplat_field_hide(void) {}
 float ph_px_per_unit(void) { return pxPerUnit; }
 int phone_keyboard_on(void) { return kbOn; } /* (asked for: SDL's text input, or the system's own field) */
-void phone_keyboard(int on) { int nat = pplat_field_native(); if (!on) pplat_field_hide(); if (on && kbOn && KB_H > 0 && (nat || SDL_IsTextInputActive())) return; /* already up: not again */ if (on) { if (!nat) { if (SDL_IsTextInputActive()) SDL_StopTextInput(); SDL_StartTextInput(); } kbAt = app_now(); kbSeen = 0; } else if (kbOn && SDL_IsTextInputActive()) SDL_StopTextInput(); kbOn = on; } /* (nat: the system's own field brings its keyboard when it is drawn; SDL's hidden one never also comes up) */
+__attribute__((weak)) void pplat_orient_hold(int on) { (void)on; }
+void phone_keyboard(int on) { pplat_orient_hold(on); int nat = pplat_field_native(); if (!on) pplat_field_hide(); if (on && kbOn && KB_H > 0 && (nat || SDL_IsTextInputActive())) return; /* already up: not again */ if (on) { if (!nat) { if (SDL_IsTextInputActive()) SDL_StopTextInput(); SDL_StartTextInput(); } kbAt = app_now(); kbSeen = 0; } else if (kbOn && SDL_IsTextInputActive()) SDL_StopTextInput(); kbOn = on; } /* (nat: the system's own field brings its keyboard when it is drawn; SDL's hidden one never also comes up) */
 static void keyboard_tick(void) {
   static int n; if (!kbOn && KB_H <= 0.5f && (n++ % 30)) return; /* still: now and then only */
   float px = pplat_keyboard(), u = px / pxPerUnit; KB_H += (u - KB_H) * (phDt * 22 > 1 ? 1 : phDt * 22); if (fabsf(u - KB_H) < 0.5f) KB_H = u;
@@ -825,6 +831,7 @@ static void bar_draw_in(void) {
   int tb = ph_tablet(); if (!tb) side_reset(); /* (a phone, or a window made narrow: no sidebar, never left out) */
   float cy = bar_cy(), r = 44; /* the bar's middle line: 88 tall, 18 above the gesture bar (a tablet: at the top) */
   float barW = bar_w(), barX = SB_W / 2 - barW / 2; /* sideways or on a tablet: the bar keeps a phone's width, in the middle */
+  { float fa, fb; if (tb && ph_fold(&fa, &fb) == PH_FOLD_V && fa > 400) { barW = fminf(barW, fa - 2 * PAD - 120); barX = (fa - barW) / 2 + 40; } } /* (held as a book: the bar on the leading half, never across the fold) */
   tab_place(tb, barX, barW, r);
 #define SLOT(i) SL[i] /* six places: profile, the four in the pill (Home, Library, Downloads, Search), the TV */
   { int mw = cast_mini_want() && SCR != SCR_SET && !ph_search_on(); /* (not in Settings, not while searching: the bar is the search field then) */ tween_to(&miniT, mw, 0.32f, EASE_WEB); tween_tick(&miniT, phDt); phMiniH = 118 * miniT.v; }

@@ -92,6 +92,7 @@ void supportcard_tick(void) {
 #endif
     return; }
   if (C.open || C.shown) return;
+  if (getenv("SB_PAGE")) return; /* (the screenshots and the fold check: the pages as they are, no card over them) */
   int due = supc_due(supc_store()) || (C.forceAt > 0 && app_now() >= C.forceAt);
   if (!due || !app_splash_done || SCR != SCR_HOME || app_overlay || welcome_is_open() || player_open() || app_idle() < 1.5f) return; /* (Home, still a moment, nothing else up) */
   { extern int crashrep_asking(void), crashcard_open(void); if (crashrep_asking() || crashcard_open()) return; } /* (a crash's question first: one card at a time) */

@@ -527,7 +527,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(pg, "title")) { snprintf(dp.it.type, sizeof dp.it.type, "movie"); snprintf(dp.it.id, sizeof dp.it.id, "tt1254207"); app_go(SCR_DETAIL, &dp, 0); }
         else if (!strcmp(pg, "settings")) app_go(SCR_SET, NULL, 0);
         else if (!strcmp(pg, "sheet")) ph_settings_dev_sheet();
-        else if (!strcmp(pg, "player")) { Stream st; memset(&st, 0, sizeof st); snprintf(st.url, sizeof st.url, "%s", getenv("SB_PAGE_URL") ? getenv("SB_PAGE_URL") : "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"); snprintf(st.name, sizeof st.name, "Dev\n1080p"); snprintf(st.title, sizeof st.title, "Big Buck Bunny"); snprintf(st.addon, sizeof st.addon, "Dev"); app_play(&st, "movie", "tt1254207", "", 0); }
+        else if (!strcmp(pg, "player")) { Stream st; memset(&st, 0, sizeof st); snprintf(st.url, sizeof st.url, "%s", getenv("SB_PAGE_URL") ? getenv("SB_PAGE_URL") : "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"); snprintf(st.name, sizeof st.name, "Dev\n1080p"); snprintf(st.title, sizeof st.title, "Big Buck Bunny"); snprintf(st.addon, sizeof st.addon, "Dev"); app_play(&st, "movie", getenv("SB_PAGE_ID") ? getenv("SB_PAGE_ID") : "tt1254207", "", 0); }
         fprintf(stderr, "[dev] page %s\n", pg); } }
 #endif
     if (frame == (getenv("SB_OPEN_AT") ? atoi(getenv("SB_OPEN_AT")) : 120) && getenv("SB_OPEN")) { /* development: SB_OPEN="detail:movie:tt0241527" | "lib" | "coll:t1241" opens that screen */

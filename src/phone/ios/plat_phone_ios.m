@@ -144,6 +144,10 @@ static int is_pad(void) { return UIDevice.currentDevice.userInterfaceIdiom == UI
 /* a screen the player must not turn sideways: an iPad, or any window this large (a foldable open, the iPhone Duo's
    inner display, which ignores the app's orientations: asking it to turn every second never ends). Read from the
    window each time, never the device type or UIScreen: a fold resizes the app in the middle of a session */
+/* typing: the window held the way it is round. The iPhone Duo's inner screen turned the window upright as the keyboard
+   came (its scene asked again, the device itself held upright, the screen sideways): the page laid out on two thirds of
+   the screen. Held while a field is open, let go with the keyboard */
+static UIInterfaceOrientationMask holdMask;
 static int no_turn(void) { if (is_pad()) return 1; if (!gWin) return 0; CGSize b = gWin.bounds.size; return fmin(b.width, b.height) >= 600; } /* an iPad: the player never turns it (it plays upright too, and in any window) */
 int pplat_ipad(void) { return is_pad(); } /* (the words that name the device: ph_td) */
 int pplat_tablet_device(void) { return no_turn(); } /* (phone.c: the player's iPad layout, whatever the window's size) */
@@ -264,11 +268,11 @@ void plat_post_window(SDL_Window *w) {
        answered here (SDL's answer does not follow the player, and iOS refused the turn to sideways) */
     class_replaceMethod(c, @selector(supportedInterfaceOrientations), imp_implementationWithBlock(^NSUInteger(id s) { (void)s;
       if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape;
-      return no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:");
+      return holdMask ? holdMask : no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:");
     { Class d = [UIApplication.sharedApplication.delegate class]; /* the app's own answer too (iOS takes it over the plist's list): asked for every window; without it SpringBoard kept the plist's upright-and-sideways list and refused the turn */
       if (d) class_replaceMethod(d, @selector(application:supportedInterfaceOrientationsForWindow:), imp_implementationWithBlock(^NSUInteger(id s, UIApplication *a, UIWindow *w) { (void)s; (void)a; (void)w;
         if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape;
-        return no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:@@"); }
+        return holdMask ? holdMask : no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:@@"); }
     class_replaceMethod(c, @selector(shouldAutorotate), imp_implementationWithBlock(^BOOL(id s) { (void)s; return YES; }), "B@:");
     class_replaceMethod(c, @selector(prefersStatusBarHidden), imp_implementationWithBlock(^BOOL(id s) { (void)s; return fullOn || islHide ? YES : NO; }), "B@:");
     class_replaceMethod(c, @selector(preferredStatusBarUpdateAnimation), imp_implementationWithBlock(^NSInteger(id s) { (void)s; return (NSInteger)UIStatusBarAnimationFade; }), "q@:"); /* (the clock and battery fade, as when the island widens) */
@@ -450,7 +454,7 @@ static void ios_turn_landscape(int tries) API_AVAILABLE(ios(16.0)) {
   UIWindowScene *sc = gWin.windowScene; if (!sc || !fullOn || !appActive || no_turn()) return;
   if (UIInterfaceOrientationIsLandscape(sc.interfaceOrientation)) return;
   { UIViewController *v = cur_vc(); Class c = [v class]; if (c != [gVC class]) { /* (a controller of another class: answered the same way) */
-      class_replaceMethod(c, @selector(supportedInterfaceOrientations), imp_implementationWithBlock(^NSUInteger(id s) { (void)s; if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape; return no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:"); }
+      class_replaceMethod(c, @selector(supportedInterfaceOrientations), imp_implementationWithBlock(^NSUInteger(id s) { (void)s; if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape; return holdMask ? holdMask : no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:"); }
     [v setNeedsUpdateOfSupportedInterfaceOrientations]; if (v != gWin.rootViewController) [gWin.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
     if (tries == 0) fprintf(stderr, "[rot] asking sideways: controller %s (%s), it answers %lu\n", class_getName(c), v == gVC ? "the first" : "another", (unsigned long)[v supportedInterfaceOrientations]); }
   /* the request on the next turn of the run loop, after the new mask is taken (asked together, iOS refused: BSActionErrorDomain 1), and asked again every 0.3 s until it has turned */
@@ -707,3 +711,7 @@ void pplat_field_show(const void *owner, float x, float y, float w, float h, flo
 int pplat_field_take(char *out, int cap) { if (!sbFChanged) return 0; sbFChanged = 0; snprintf(out, (size_t)cap, "%s", sbFBuf); return 1; }
 static int ios_field_up(void) { return sbF && sbF.isFirstResponder; }
 void pplat_field_hide(void) { if (!sbF || !sbF.superview) return; [sbF resignFirstResponder]; [sbF removeFromSuperview]; sbFOwner = NULL; sbFChanged = 0; }
+void pplat_orient_hold(int on) { if (!gWin) return; UIInterfaceOrientationMask m = 0;
+  if (on && no_turn()) { if (@available(iOS 13.0, *)) { UIInterfaceOrientation o = gWin.windowScene.interfaceOrientation; if (o != UIInterfaceOrientationUnknown) m = (UIInterfaceOrientationMask)(1 << o); } } /* (a large window only: a phone turns with its keyboard as it always did) */
+  if (m == holdMask) return; holdMask = m; fprintf(stderr, "[ios] typing: the window %s\n", m ? "held as it is" : "free to turn again");
+  if (@available(iOS 16.0, *)) { [cur_vc() setNeedsUpdateOfSupportedInterfaceOrientations]; if (gWin.rootViewController != cur_vc()) [gWin.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations]; } }

@@ -144,6 +144,13 @@ static int is_pad(void) { return UIDevice.currentDevice.userInterfaceIdiom == UI
 /* a screen the player must not turn sideways: an iPad, or any window this large (a foldable open, the iPhone Duo's
    inner display, which ignores the app's orientations: asking it to turn every second never ends). Read from the
    window each time, never the device type or UIScreen: a fold resizes the app in the middle of a session */
+/* a foldable's inner screen (an iPad's room on a phone's chip, 2853x2007 pixels at three a point): drawn at two pixels a
+   point, as an iPad is, and at 60 frames a second, not 120: the same picture on half the pixels and half the frames,
+   the phone no longer hot. The films keep the screen's own rate (wantHz 0 while one plays) */
+static volatile int wantHz; static int bigFold = -1;
+static int no_turn(void);
+static void big_fold_watch(void) { extern int pplat_foldable(void), player_shown(void); int big = pplat_foldable() && !is_pad() && no_turn(); int hz = big && !player_shown() ? 60 : 0; if (hz != wantHz) wantHz = hz;
+  if (big == bigFold) return; bigFold = big; float nat = (float)cur_screen().nativeScale; void draw_scale_set_(float k); draw_scale_set_(big && nat > 2.4f ? 2.0f : nat); fprintf(stderr, "[duo] %s: %s pixels a point, %s\n", big ? "the inner screen" : "the outer screen", big && nat > 2.4f ? "2" : "the screen's own", big ? "60 frames a second outside a film" : "the screen's own rate"); }
 static int no_turn(void) { if (is_pad()) return 1; if (!gWin) return 0; CGSize b = gWin.bounds.size; return fmin(b.width, b.height) >= 600; } /* an iPad: the player never turns it (it plays upright too, and in any window) */
 int pplat_ipad(void) { return is_pad(); } /* (the words that name the device: ph_td) */
 int pplat_tablet_device(void) { return no_turn(); } /* (phone.c: the player's iPad layout, whatever the window's size) */
@@ -209,6 +216,7 @@ static void draw_scale_set(float k) {
   SDL_Event e; SDL_zero(e); e.type = SDL_WINDOWEVENT; e.window.event = SDL_WINDOWEVENT_SIZE_CHANGED; e.window.windowID = 1; SDL_PushEvent(&e); /* (laid out again for the new size, as after a turn) */
   fprintf(stderr, "[ios] drawing at %.2f pixels a point (was %.2f): %.0fx%.0f\n", k, was, v.bounds.size.width * k, v.bounds.size.height * k);
 }
+void draw_scale_set_(float k) { draw_scale_set(k); }
 static void draw_scale_watch(double workSec, double period) {
   static double ema, overAt, underAt, changedAt; double now = CACurrentMediaTime(); if (!gVC || !ios_active()) { overAt = underAt = 0; return; }
   ema = ema <= 0 ? workSec : ema * 0.9 + workSec * 0.1; if (now - changedAt < 1.5) return; /* (just changed: its own frames first) */
@@ -500,7 +508,7 @@ static pthread_mutex_t vsMu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t v
 @interface SBVsync : NSObject
 @end
 @implementation SBVsync
-- (void)tick:(CADisplayLink *)l { (void)l; pthread_mutex_lock(&vsMu); vsCount++; pthread_cond_broadcast(&vsCv); pthread_mutex_unlock(&vsMu); }
+- (void)tick:(CADisplayLink *)l { if (@available(iOS 15.0, *)) { static int had = -1; int w = wantHz; if (w != had) { had = w; NSInteger hz = cur_screen().maximumFramesPerSecond; if (w > 0 && hz > w) l.preferredFrameRateRange = CAFrameRateRangeMake(30, (float)w, (float)w); else if (hz > 60) l.preferredFrameRateRange = CAFrameRateRangeMake(80, (float)hz, (float)hz); } } pthread_mutex_lock(&vsMu); vsCount++; pthread_cond_broadcast(&vsCv); pthread_mutex_unlock(&vsMu); }
 - (void)run { @autoreleasepool { CADisplayLink *l = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
     if (@available(iOS 15.0, *)) { NSInteger hz = cur_screen().maximumFramesPerSecond; if (hz > 60) l.preferredFrameRateRange = CAFrameRateRangeMake(80, (float)hz, (float)hz); }
     else if (@available(iOS 10.0, *)) l.preferredFramesPerSecond = 0; /* (the screen's own) */
@@ -529,7 +537,7 @@ static void screen_watch(void) { static int lastNT = -1; static __weak UIScreen 
 void ios_frame_pace(void) {
   ios_beat++; /* (the freeze watch's sign that frames are drawn) */
   ios_gl_guard(); ios_film_tick(); /* (an iPad's film window: what it asked of the app, between two frames) */
-  { extern void ios_fold_tick(void); ios_fold_tick(); screen_watch(); } /* (a foldable: its fold, and the screen the window is on) */
+  { extern void ios_fold_tick(void); ios_fold_tick(); screen_watch(); big_fold_watch(); } /* (a foldable: its fold, and the screen the window is on) */
   static double last, period; double now = CACurrentMediaTime(); if (now - last < 0.002) return; /* (asked twice in one frame: once) */
   if (period <= 0) { NSInteger hz = cur_screen().maximumFramesPerSecond; period = 1.0 / (hz > 0 ? hz : 60); }
   if (last > 0 && getenv("SB_DYNRES")) draw_scale_watch(now - last, period); /* (off: on a phone tried it bought no speed and each step re-laid the page out mid-use; SB_DYNRES=1 brings it back) */

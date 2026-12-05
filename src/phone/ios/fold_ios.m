@@ -26,7 +26,7 @@ static int sb_duo_hinge_start(void *view, void (*changed)(void)) { UIView *v = (
   if (@available(iOS 27.1, *)) {
     UIHingeInteraction *ix = [[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *i, UIHingeInteractionUpdate *u) { (void)i; UIHinge *h = u.hinge; int st = -1; float deg = 180;
       if (h) { switch (h.status) { case UIHingeStatusClosed: st = 0; break; case UIHingeStatusPartiallyOpen: st = 1; break; case UIHingeStatusFullyOpen: st = 2; break; default: st = -1; break; } deg = (float)(h.angle * 180.0 / M_PI); }
-      hStatus = st; hDeg = deg; if (hChanged) hChanged(); }];
+      int was = hStatus; hStatus = st; hDeg = deg; if (st != was && hChanged) hChanged(); }]; /* (the angle streams in while the hinge moves, many a second: only a new status asks for the regions again (they say the layout); every update had the pages laid out again, the phone working hard and warm) */
     [v addInteraction:ix]; hingeIx = ix; return 1; }
   return 0; }
 static int sb_duo_hinge(float *deg) { if (deg) *deg = hDeg; return hStatus; }

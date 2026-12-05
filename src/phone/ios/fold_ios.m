@@ -89,3 +89,10 @@ int pplat_occlusions(float *r, int max) { float k = ios_draw_scale(); int n = 0;
 /* the window's width class: 1 regular (an iPad's room: the inner screen of an iPhone Duo), 0 compact, -1 not known */
 int pplat_regular_width(void) { UIWindow *w = ios_window(); if (!w) return -1; UIUserInterfaceSizeClass c = w.traitCollection.horizontalSizeClass; return c == UIUserInterfaceSizeClassRegular ? 1 : c == UIUserInterfaceSizeClassCompact ? 0 : -1; }
 const char *pplat_posture(void) { return post_name(); }
+/* the island from the system's own occlusion regions (iOS 27.1, a foldable): one near the top, in the middle, is the
+   camera's pill. 1 found (points of the window), 0 the regions read and none there, -1 nothing to go by (another phone,
+   an older iOS: the model table in plat_phone_ios.m) */
+int ios_occlusion_island(float *top, float *w, float *h) { if (!pplat_foldable() || posture[0]) return -1; UIWindow *win = ios_window(); if (!win) return -1; CGFloat W = win.bounds.size.width; int any = 0;
+  for (int i = 0; i < nR; i++) { const float *q = R + i * 6; if (q[0] != 2) continue; any = 1; float cx = q[2] + q[4] / 2;
+    if (q[3] < 80 && fabsf(cx - (float)W / 2) < W * 0.2f && q[4] < W * 0.6f) { *top = q[3]; *w = q[4]; *h = q[5]; return 1; } }
+  return any || nR > 0 ? 0 : -1; }

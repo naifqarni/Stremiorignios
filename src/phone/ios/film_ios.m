@@ -40,7 +40,7 @@ API_AVAILABLE(ios(13.0)) @interface SBFilmVC : UIViewController <AVPlayerViewCon
   AVPlayerViewController *pvc; UILabel *sub, *pvcSub; UIVisualEffectView *bar, *xBg; UIButton *playB, *closeB; UISlider *slider; UILabel *tNow, *tEnd;
   double hideAt, uiAt; int dragging, mode, barOn, playWas; char lastSub[800];
 }
-- (void)loadView { UIView *v = [[UIView alloc] initWithFrame:UIScreen.mainScreen.bounds]; v.backgroundColor = UIColor.blackColor; self.view = v;
+- (void)loadView { /* (not layout: a first frame only, the window sizes the view at once) */ UIView *v = [[UIView alloc] initWithFrame:UIScreen.mainScreen.bounds]; v.backgroundColor = UIColor.blackColor; self.view = v;
   _host = [[UIView alloc] initWithFrame:v.bounds]; _host.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; _host.backgroundColor = UIColor.blackColor; _host.clipsToBounds = YES; [v addSubview:_host];
   sub = sub_label(); [v addSubview:sub];
   /* libVLC's bar: a glass capsule at the foot (play, the time, the slider, the length), the close button at the top left */
@@ -114,7 +114,7 @@ API_AVAILABLE(ios(13.0)) @interface SBFilmVC : UIViewController <AVPlayerViewCon
 
 /* ---- the app's side ---- */
 int pplat_film_window_can(void) {
-  extern int pplat_foldable(void), pplat_regular_width(void); int pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+  extern int pplat_foldable(void), pplat_regular_width(void); int pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; /* (not layout: whether the system offers the film its own window; a foldable asks by its size class below) */
   if (!pad && !(pplat_foldable() && pplat_regular_width() == 1)) return 0; /* (an iPhone: only a foldable open, on its inner screen) */
   if (!ios_scenes() || fState) return 0;
   if (@available(iOS 13.0, *)) { if (!UIApplication.sharedApplication.supportsMultipleScenes) return 0; } else return 0;

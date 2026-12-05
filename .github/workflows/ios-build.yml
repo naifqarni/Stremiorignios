@@ -152,6 +152,19 @@ jobs:
             echo "== $N"; cat "$OUT/$N.log" "$OUT/$N.out" 2>/dev/null | grep -E "\[duo\]|\[phone\]|\[ui\] window|\[dev\] page|\[ios\] window" | head -12 || true
           done; done; done
           echo "== fold check"; cat "$OUT"/*.log "$OUT"/*.out 2>/dev/null | grep -o "\[duo\] FAIL.*" | sort | uniq -c | sort -rn | head -40 || echo "no FAIL lines"
+      - name: State check (a film and a page kept across folded, flat, laptop, book)
+        continue-on-error: true
+        run: |
+          OUT=duo-shots; U=$(xcrun simctl list devices booted | grep -i "iPhone Duo" | head -1 | grep -o -E '[0-9A-F-]{36}'); [ -n "$U" ] || exit 0
+          pose() { case "$1" in folded) hinge orient portrait; hinge close;; flat) hinge orient portrait; hinge open;; book) hinge orient portrait; hinge 127;; laptop) hinge orient landscape-left; hinge 110;; esac; sleep 8; }
+          for PG in player search; do
+            pose folded; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
+            xcrun simctl spawn "$U" log stream --style compact --level debug --predicate 'process == "StremioOrigin"' > "$OUT/state-$PG.log" 2>&1 & LS=$!
+            env SIMCTL_CHILD_SB_PAGE=$PG SIMCTL_CHILD_SB_NOAMB=1 xcrun simctl launch "$U" app.stremioorigin.ios || true
+            sleep 25; for P in flat laptop book; do pose $P; sleep 6; xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/state-$PG-$P.png" 2>/dev/null || true; done
+            kill $LS 2>/dev/null || true; xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true
+            echo "== state $PG"; grep -o "\[duo\] state.*" "$OUT/state-$PG.log" || echo "no state lines"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: duo-simulator, path: duo-shots, if-no-files-found: ignore }

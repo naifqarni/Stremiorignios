@@ -113,9 +113,10 @@ void phone_duo_check(void) { static int on = -1; if (on < 0) on = getenv("SB_DUO
     for (int k = 0; k < nb; k++) { float ix = fminf(x1, bad[k][0] + bad[k][2]) - fmaxf(x0, bad[k][0]), iy = fminf(y1, bad[k][1] + bad[k][3]) - fmaxf(y0, bad[k][1]); if (ix <= 4 || iy <= 4) continue;
       unsigned long long key = (unsigned long long)(uintptr_t)(h->act ? (void *)h->act : (void *)h->focus) * 31u + (unsigned)(h->a * 7 + h->b) + (unsigned)k * 1000003u; int dup = 0; for (int q = 0; q < ns; q++) if (seen[q] == key) dup = 1; if (dup) continue; if (ns < 256) seen[ns++] = key;
       fprintf(stderr, "[duo] FAIL hit \"%s:%p/%d/%d\" %s at %.0f,%.0f %.0fx%.0f (page %d)\n", h->act ? "act" : "focus", h->act ? (void *)h->act : (void *)h->focus, h->a, h->b, why[k], h->x, h->y, h->w, h->h, (int)SCR); } } }
+static float page_scroll(void);
 static void fold_tick(void) { static unsigned g; unsigned n = pplat_fold_gen(); if (n == g) return; g = n; if (lastDw <= 0) return;
   float a = 0, b = 0; int k = ph_fold_flat(&a, &b); fprintf(stderr, "[phone] the fold %s (%.0f..%.0f), the pages laid out again\n", !k ? "none" : ph_fold(NULL, NULL) ? (k == PH_FOLD_V ? "a book" : "on a table") : "flat", a, b);
-  phone_relayout(); } /* the posture changed (the window's size did not): the layout again (a tablet's room on the inner screen once the hinge is known, the film to its half) */
+  phone_relayout(); { extern int player_shown(void); float sp = page_scroll(); fprintf(stderr, "[duo] state: screen %d, %s, film at %.2f s (state %d), page scroll %.0f\n", (int)SCR, player_shown() ? "the player up" : "a page", video_time(), (int)video_state(), sp); } } /* (the state check: the film plays on and moves forward, the page and its scroll stay, across every posture) */ /* the posture changed (the window's size did not): the layout again (a tablet's room on the inner screen once the hinge is known, the film to its half) */
 int ph_editing(void);
 /* the window made shorter by the keyboard (the iPhone Duo's inner screen, a window that gives way to it): the same
    size of things and the same layout, only the page shorter, never laid out as a smaller screen (everything shrank) */
@@ -151,6 +152,7 @@ void phone_layout(int dw, int dh) { lastDw = dw; lastDh = dh; padPl = phPlayerLa
 #define HOLD_AFTER 0.28
 typedef struct { float x, y, w, h; Scroll *s; int axis, pull; } DragR; static int dragFloor[2]; /* (the first drag a sheet asked for this frame: with a sheet open, nothing under it moves) */
 static DragR drags[2][64]; static int nDrag[2], cur;
+static float page_scroll(void) { int f = cur ^ 1; for (int i = 0; i < nDrag[f]; i++) if (drags[f][i].axis == 1 && drags[f][i].s && !drags[f][i].pull) return drags[f][i].s->pos; return -1; } /* (the state check's log: the page's own scroll, the first upright one the last frame asked for) */
 extern int phOut;
 int phGhostGlass; /* a page drawn under another whose own glass was grabbed for it (Settings' list): real glass */
 int phGhost; /* a page drawn as a picture only (under one being swiped away): it moves nothing, takes no finger */

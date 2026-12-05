@@ -39,6 +39,7 @@ static UIWindow *gWin; static UIViewController *gVC;
 UIWindow *ios_window(void) { return gWin; }
 /* the screen the app's window is on now: an iPhone Duo moves it from the outer screen to the inner one and back as it
    folds (two screens, each its own size and pixels), so never cur_screen() for the app's own drawing */
+/* (UIScreen.mainScreen below only as the last fallback, before the window has a scene: not a layout decision) */
 static UIScreen *cur_screen(void) { UIScreen *s = nil; if (@available(iOS 13.0, *)) s = gWin.windowScene.screen; if (!s) s = gWin.screen; return s ? s : UIScreen.mainScreen; }
 UIViewController *ios_vc(void) { return gVC; }
 const char *ios_docs_dir(void) { return docsDir; }
@@ -139,7 +140,7 @@ static void orient_read(void) {
 /* ---- the keyboard's height, the taps on notifications, Back by a swipe from the screen's edge ---- */
 static volatile float kbPx; static volatile int openDl;
 static int fullOn; static int islHide; /* the Dynamic Island wide with a page's name: the clock and battery give way */ static float sysBright = -1, playerBright = -1;
-static int is_pad(void) { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; }
+static int is_pad(void) { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; } /* (not layout: the device kind, for an iPad's own behaviours (Stage Manager, the film window); the layout reads the window's size and size class) */
 /* a screen the player must not turn sideways: an iPad, or any window this large (a foldable open, the iPhone Duo's
    inner display, which ignores the app's orientations: asking it to turn every second never ends). Read from the
    window each time, never the device type or UIScreen: a fold resizes the app in the middle of a session */
@@ -263,11 +264,11 @@ void plat_post_window(SDL_Window *w) {
        answered here (SDL's answer does not follow the player, and iOS refused the turn to sideways) */
     class_replaceMethod(c, @selector(supportedInterfaceOrientations), imp_implementationWithBlock(^NSUInteger(id s) { (void)s;
       if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape;
-      return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; }), "Q@:");
+      return no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:");
     { Class d = [UIApplication.sharedApplication.delegate class]; /* the app's own answer too (iOS takes it over the plist's list): asked for every window; without it SpringBoard kept the plist's upright-and-sideways list and refused the turn */
       if (d) class_replaceMethod(d, @selector(application:supportedInterfaceOrientationsForWindow:), imp_implementationWithBlock(^NSUInteger(id s, UIApplication *a, UIWindow *w) { (void)s; (void)a; (void)w;
         if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape;
-        return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; }), "Q@:@@"); }
+        return no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:@@"); }
     class_replaceMethod(c, @selector(shouldAutorotate), imp_implementationWithBlock(^BOOL(id s) { (void)s; return YES; }), "B@:");
     class_replaceMethod(c, @selector(prefersStatusBarHidden), imp_implementationWithBlock(^BOOL(id s) { (void)s; return fullOn || islHide ? YES : NO; }), "B@:");
     class_replaceMethod(c, @selector(preferredStatusBarUpdateAnimation), imp_implementationWithBlock(^NSInteger(id s) { (void)s; return (NSInteger)UIStatusBarAnimationFade; }), "q@:"); /* (the clock and battery fade, as when the island widens) */
@@ -306,7 +307,7 @@ int plat_map_key(const SDL_KeyboardEvent *e) { switch (e->keysym.sym) { case SDL
     case SDLK_LEFT: return K_LEFT; case SDLK_RIGHT: return K_RIGHT; case SDLK_UP: return K_UP; case SDLK_DOWN: return K_DOWN; default: return K_NONE; } } /* (a hardware keyboard: what the phone's own key code (phone.c) leaves, typing in a field: its caret, Return, Esc) */
 int plat_text_input(void) { return 1; }
 static void machine(char *out, size_t cap) { size_t n = cap; out[0] = 0; if (sysctlbyname("hw.machine", out, &n, NULL, 0)) out[0] = 0; }
-const char *plat_device_name(void) { static char n[160]; if (!n[0]) { @autoreleasepool { char m[64]; machine(m, sizeof m);
+const char *plat_device_name(void) { /* (not layout: the name in the logs and the TV's list) */ static char n[160]; if (!n[0]) { @autoreleasepool { char m[64]; machine(m, sizeof m);
       snprintf(n, sizeof n, "%s %s %s%s%s", UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? "iPadOS" : "iOS", UIDevice.currentDevice.systemVersion.UTF8String, UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? "iPad" : "iPhone", m[0] ? " " : "", m); } } return n; } /* (the system, the kind of device and its model code, "iPad7,11": the owner wants models in the reports, 2026-12-02, as on Android; never anything of its owner's) */
 int plat_mem_total_mb(void) { if (getenv("SB_MEMMB")) return atoi(getenv("SB_MEMMB")); return (int)(NSProcessInfo.processInfo.physicalMemory >> 20); }
 /* what iOS will still give this app before it ends it (iOS 13 on); before that, the pages free or easily freed */
@@ -449,7 +450,7 @@ static void ios_turn_landscape(int tries) API_AVAILABLE(ios(16.0)) {
   UIWindowScene *sc = gWin.windowScene; if (!sc || !fullOn || !appActive || no_turn()) return;
   if (UIInterfaceOrientationIsLandscape(sc.interfaceOrientation)) return;
   { UIViewController *v = cur_vc(); Class c = [v class]; if (c != [gVC class]) { /* (a controller of another class: answered the same way) */
-      class_replaceMethod(c, @selector(supportedInterfaceOrientations), imp_implementationWithBlock(^NSUInteger(id s) { (void)s; if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape; return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; }), "Q@:"); }
+      class_replaceMethod(c, @selector(supportedInterfaceOrientations), imp_implementationWithBlock(^NSUInteger(id s) { (void)s; if (fullOn && !no_turn()) return UIInterfaceOrientationMaskLandscape; return no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskAllButUpsideDown; /* (a large window (an iPad, a foldable open): every way round, by the window, not the device idiom) */ }), "Q@:"); }
     [v setNeedsUpdateOfSupportedInterfaceOrientations]; if (v != gWin.rootViewController) [gWin.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
     if (tries == 0) fprintf(stderr, "[rot] asking sideways: controller %s (%s), it answers %lu\n", class_getName(c), v == gVC ? "the first" : "another", (unsigned long)[v supportedInterfaceOrientations]); }
   /* the request on the next turn of the run loop, after the new mask is taken (asked together, iOS refused: BSActionErrorDomain 1), and asked again every 0.3 s until it has turned */
@@ -470,7 +471,7 @@ void pplat_fullscreen(int on) {
       if (!on) [cur_vc() setNeedsUpdateOfSupportedInterfaceOrientations];
       if (sc && on) ios_turn_landscape(0);
       else if (sc) { UIDeviceOrientation d = UIDevice.currentDevice.orientation; int held = d == UIDeviceOrientationLandscapeLeft || d == UIDeviceOrientationLandscapeRight; /* (the film gone: upright again, as Android, unless the phone is held sideways; lying flat iOS kept the film's way) */
-        UIWindowSceneGeometryPreferencesIOS *p = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:held || UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskPortrait];
+        UIWindowSceneGeometryPreferencesIOS *p = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:held || no_turn() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskPortrait]; /* (a large window, an iPad or a foldable open: free, by the window, not the idiom) */
         [sc requestGeometryUpdateWithPreferences:p errorHandler:^(NSError *e) { (void)e; }]; }
     } else {
       if (on) { UIInterfaceOrientation cur = UIApplication.sharedApplication.statusBarOrientation;
@@ -659,12 +660,13 @@ static int island_ios(float *top, float *w, float *h) { islAsked = -1; @try { UI
     *top = (float)r.origin.y; *w = (float)r.size.width; *h = (float)r.size.height; return 1; } @catch (NSException *e) { (void)e; return 0; } }
 static int islOk = -1, islTop = -1; static float islT, islW, islH; static __weak UIScreen *islScr; /* (per screen: a foldable's two each have their own island) */
 static void island_screen(void) { UIScreen *s = cur_screen(); if (s != islScr) { if (islScr) fprintf(stderr, "[ui] another screen (%.0fx%.0f points): its island asked again\n", s.bounds.size.width, s.bounds.size.height); islScr = s; islOk = -1; islTop = -1; } }
-int pplat_island_pt(float *top, float *w, float *h) { island_screen(); int ok = islOk; float t = islT, iw = islW, ih = islH; if (ok < 0) { float nt, nw, nh; { float it2, iw2, ih2; if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && island_ios(&it2, &iw2, &ih2) && pplat_top_island()) { t = it2; iw = iw2; ih = ih2; ok = 1; fprintf(stderr, "[ui] the Dynamic Island from iOS itself: %.2f, %.2f x %.2f points\n", t, iw, ih); } } if (ok == 1) { islOk = 1; islT = t; islW = iw; islH = ih; *top = t; *w = iw; *h = ih; return 1; } ok = island_model(&nt, &nw, &nh); if (!ok && pplat_top_island()) { nt = 14; nw = 125; nh = 37.33f; ok = 1; } /* (an island model not listed, iOS giving no rectangle: as the newest known) */
+extern int ios_occlusion_island(float *top, float *w, float *h); /* (fold_ios.m) */
+int pplat_island_pt(float *top, float *w, float *h) { island_screen(); { int o = ios_occlusion_island(top, w, h); if (o >= 0) return o; } /* (iOS 27.1 on a foldable: the occlusion regions say where the camera is, on either screen) */ int ok = islOk; float t = islT, iw = islW, ih = islH; if (ok < 0) { float nt, nw, nh; { float it2, iw2, ih2; if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone /* (not layout: only a phone has an island to ask about) */ && island_ios(&it2, &iw2, &ih2) && pplat_top_island()) { t = it2; iw = iw2; ih = ih2; ok = 1; fprintf(stderr, "[ui] the Dynamic Island from iOS itself: %.2f, %.2f x %.2f points\n", t, iw, ih); } } if (ok == 1) { islOk = 1; islT = t; islW = iw; islH = ih; *top = t; *w = iw; *h = ih; return 1; } ok = island_model(&nt, &nw, &nh); if (!ok && pplat_top_island()) { nt = 14; nw = 125; nh = 37.33f; ok = 1; } /* (an island model not listed, iOS giving no rectangle: as the newest known) */
     CGSize nb = cur_screen().nativeBounds.size, b = cur_screen().bounds.size; double f = 3.0 * fmin(b.width, b.height) / fmin(nb.width, nb.height); /* (the island's points in pixels (every island phone is @3x), then in the app's points) */
     t = (float)(nt * f); iw = (float)(nw * f); ih = (float)(nh * f); if (ok) fprintf(stderr, "[ui] the Dynamic Island at %.1f, %.1f x %.1f points (screen %.0f pt over %.0f px)\n", t, iw, ih, fmin(b.width, b.height), fmin(nb.width, nb.height)); }
   islOk = ok; islT = t; islW = iw; islH = ih;
   if (!ok) return 0; *top = t; *w = iw; *h = ih; return 1; }
-int pplat_top_island(void) { island_screen(); int v = islTop; if (v < 0) { float a, b2, c; int phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+int pplat_top_island(void) { island_screen(); { float a, b2, c; int o = ios_occlusion_island(&a, &b2, &c); if (o >= 0) return o; } int v = islTop; if (v < 0) { float a, b2, c; int phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone; /* (not layout: which model table applies; a foldable is read above, from its occlusion regions) */
     if (phone && island_model(&a, &b2, &c)) v = 1; /* (a model known to have one) */
     else if (!phone) v = 0;
     else { float t2, w2, h2; int ios = island_ios(&t2, &w2, &h2); if (islAsked >= 0) v = ios; /* (iOS says: an island, or a notch / nothing: never an island pill on a notched phone) */
@@ -673,7 +675,7 @@ int pplat_top_island(void) { island_screen(); int v = islTop; if (v < 0) { float
 void pplat_status_hidden(int on) { on = on != 0; if (on == islHide) return; islHide = on; /* the Dynamic Island holds a page's name and is wide: the clock and battery fade out, as iOS does when the island widens */
   dispatch_async(dispatch_get_main_queue(), ^{ [UIView animateWithDuration:0.25 animations:^{ [gVC setNeedsStatusBarAppearanceUpdate]; }]; }); }
 
-const char *pplat_hello_name(void) { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? "iPad" : "iPhone"; } /* (the kind of device: the TV says "iPhone switched to …"; never the name its owner gave it) */
+const char *pplat_hello_name(void) { /* (not layout: a word for the TV's message) */ return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? "iPad" : "iPhone"; } /* (the kind of device: the TV says "iPhone switched to …"; never the name its owner gave it) */
 
 /* ---- the system's own text field over the app's (phone.h pplat_field_*): its caret, magnifier, selection, copy and
    paste, corrections, the keyboard for its kind; the app draws the field's ground and its hint, this draws the words ---- */

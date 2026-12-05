@@ -562,10 +562,10 @@ static void ext_attach(UIScreen *s) {
 static void ext_detach(void) {
   extOn = 0; UIView *mw = host(); /* (this window, or the film's own) */
   if (view && mw) { [view.layer removeAllAnimations]; [mw insertSubview:view atIndex:0]; place(); view.transform = away() ? CGAffineTransformIdentity : CGAffineTransformMake(curK, 0, 0, curK, curTx, curTy); applySize();
-    for (UIView *sv in view.subviews) { sv.contentScaleFactor = extScale > 0 ? extScale : UIScreen.mainScreen.scale; [sv setNeedsLayout]; } } extScale = 0;
+    for (UIView *sv in view.subviews) { sv.contentScaleFactor = extScale > 0 ? extScale : UIScreen.mainScreen.scale; /* (not layout: the device's own pixels, as the picture comes back from a TV) */ [sv setNeedsLayout]; } } extScale = 0;
   extWin.hidden = YES; extWin = nil; fprintf(stderr, "[ext] the film back on this screen\n"); }
 static void ext_watch(void) {
-  UIScreen *ext = nil; for (UIScreen *s in UIScreen.screens) if (s != UIScreen.mainScreen) { ext = s; break; }
+  UIScreen *ext = nil; for (UIScreen *s in UIScreen.screens) if (s != UIScreen.mainScreen) { ext = s; break; } /* (not layout: an external screen (AirPlay, a cable) is any but the device's own) */
   double n = now_s(); if (ext != extScr) { extScr = ext; extSince = n; if (ext) fprintf(stderr, "[ext] another screen: %.0fx%.0f%s\n", ext.bounds.size.width * ext.scale, ext.bounds.size.height * ext.scale, ext.mirroredScreen ? " (mirroring)" : ""); else fprintf(stderr, "[ext] the other screen let go\n"); }
   int avx = av && av.externalPlaybackActive; static int avxWas; if (avx != avxWas) { avxWas = avx; avxAt = n; fprintf(stderr, "[ext] iOS's external playback %s\n", avx ? "on (the TV plays the film)" : "off"); }
   int film = view && (player || av) && vHasMedia && pplat_fullscreen_on() && !filmHost; /* (the player's: a channel's preview in its box stays here; one in its own window too) */

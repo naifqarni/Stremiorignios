@@ -40,7 +40,7 @@ void ios_freeze_watch_start(void) { static int on; if (on) return; on = 1; mainT
 
 /* the form the crash reports name (X-SB-Form): an iPad is a tablet. Read once on the main thread, at start */
 static int pad = -1;
-const char *ios_form(void) { if (pad < 0 && NSThread.isMainThread) pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; return pad == 1 ? "tablet" : "phone"; }
+const char *ios_form(void) { /* (not layout: the device kind written in the logs) */ if (pad < 0 && NSThread.isMainThread) pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; return pad == 1 ? "tablet" : "phone"; }
 
 /* the network as iOS tells it (NWPathMonitor, iOS 12 on; answered at once, then on each change): one line when it
    changes, the words LG and Android use (<wifi|mobile|ethernet|other|none>, <online|no internet>), for a crash

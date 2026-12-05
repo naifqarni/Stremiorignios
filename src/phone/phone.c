@@ -83,7 +83,7 @@ int ph_fold_flat(float *a, float *b) { return fold_get(0, a, b); }
 float ph_fold_k(void) { static double at; static float k; double t = app_now(); float dt = at > 0 ? (float)(t - at) : 0; at = t; if (dt > 0.1f) dt = 0.1f;
   float to = ph_fold(NULL, NULL) ? 1.0f : 0.0f, st = dt / 0.35f; k = to > k ? fminf(to, k + st) : fmaxf(to, k - st); return k * k * (3 - 2 * k); }
 int ph_tabletop(void) { if (!phPlayerLayout || bandOn) return 0; float a, b; return ph_fold(&a, &b) == PH_FOLD_H && SB_H - b >= 300 && a >= 300; } /* (two halves big enough for a film and its controls) */
-int ph_short(void) { return !phPlayerLayout && !ph_tablet() && SB_H > SB_W && SB_H < SB_W * 1.7f; } /* (an upright phone is twice as tall as wide; the iPhone Duo's outer screen less than one and a half) */
+int ph_short(void) { float w = full_w(); return !phPlayerLayout && !ph_tablet() && SB_H > w && SB_H < w * 1.7f; } /* (the screen's own width: the page beside the folded screen's rail is narrower, the screen no taller) */ /* (an upright phone is twice as tall as wide; the iPhone Duo's outer screen less than one and a half) */
 void ph_band_push(float x, float y, float w, float h) { if (bandOn) return; bandOn = 1; bandX = x; bandY = y; bandFullW = sb_layout_w; bandFullH = sb_layout_h; sb_layout_w = w; sb_layout_h = h; gfx_offset_push(x, y); }
 void ph_band_pop(void) { if (!bandOn) return; bandOn = 0; gfx_offset_pop(); sb_layout_w = bandFullW; sb_layout_h = bandFullH; }
 int ph_band(float r[4], float *fullW, float *fullH) { if (!bandOn) return 0; if (r) { r[0] = bandX; r[1] = bandY; r[2] = sb_layout_w; r[3] = sb_layout_h; } if (fullW) *fullW = bandFullW; if (fullH) *fullH = bandFullH; return 1; }

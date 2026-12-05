@@ -145,7 +145,7 @@ jobs:
             E="SIMCTL_CHILD_SB_DUOCHECK=1 SIMCTL_CHILD_SB_LANG=$L SIMCTL_CHILD_SB_NOAMB=1 SIMCTL_CHILD_SB_PAGE=$PG"
             xcrun simctl spawn "$U" log stream --style compact --level debug --predicate 'process == "StremioOrigin"' > "$OUT/$N.log" 2>&1 & LS=$!
             env $E xcrun simctl launch --stdout="$PWD/$OUT/$N.out" --stderr="$PWD/$OUT/$N.err" "$U" app.stremioorigin.ios || true
-            sleep 13
+            sleep 22
             xcrun simctl io "$U" screenshot --display=primary "$OUT/$N-outer.png" 2>/dev/null || true   # the outer screen
             xcrun simctl io "$U" screenshot --display=primary-1 "$OUT/$N-inner.png" 2>/dev/null || true # the inner screen
             xcrun simctl terminate "$U" app.stremioorigin.ios 2>/dev/null || true; kill $LS 2>/dev/null || true

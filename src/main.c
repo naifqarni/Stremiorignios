@@ -520,8 +520,9 @@ int main(int argc, char **argv) {
     if (frame == 90 && getenv("SB_OPEN_LIVE")) app_go(SCR_LIVE, NULL, 0); /* development: straight to the channels page */
 #ifdef SB_PHONE
     { const char *pg = getenv("SB_PAGE"); /* development and CI (the iPhone Duo's screenshots): SB_PAGE=home|search|title|settings|player|sheet; signed out, "Not now" first */
-      if (pg && frame == 60 && SCR == SCR_LOGIN) app_go(SCR_HOME, NULL, 1);
-      if (pg && frame == 150) { extern void ph_settings_dev_sheet(void); DetailParams dp; memset(&dp, 0, sizeof dp);
+      static int pgStep; Uint32 pgT = SDL_GetTicks(); /* (by the clock, not frames: a still app draws a frame a second, the Simulator's slower) */
+      if (pg && pgStep == 0 && pgT > 4000) { pgStep = 1; if (SCR == SCR_LOGIN) app_go(SCR_HOME, NULL, 1); }
+      if (pg && pgStep == 1 && pgT > 7000) { pgStep = 2; extern void ph_settings_dev_sheet(void); DetailParams dp; memset(&dp, 0, sizeof dp);
         if (!strcmp(pg, "search")) app_go(SCR_SEARCH, NULL, 0);
         else if (!strcmp(pg, "title")) { snprintf(dp.it.type, sizeof dp.it.type, "movie"); snprintf(dp.it.id, sizeof dp.it.id, "tt1254207"); app_go(SCR_DETAIL, &dp, 0); }
         else if (!strcmp(pg, "settings")) app_go(SCR_SET, NULL, 0);

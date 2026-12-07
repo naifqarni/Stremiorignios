@@ -1486,7 +1486,7 @@ static void page_draw(void) {
 #endif
   if (xoutT.on && screens[xoutScr] && screens[xoutScr]->out) { int hn = hit_count(); sx_ghost(1); screens[xoutScr]->out(timer_x(&xoutT)); sx_ghost(0); hit_trim(hn); } /* seen leaving, never pointed at */
 #ifdef SB_PHONE
-  { extern void phone_bar_draw(void), phone_hits_fit(int from); int hb = hit_count(); phone_bar_draw(); phone_hits_fit(hb); } /* the phone: the bar of tabs at the bottom (its places to press off the rail and the fold too) */
+  { extern void phone_bar_draw(void), phone_bar_hits_fit(int from); int hb = hit_count(); phone_bar_draw(); phone_bar_hits_fit(hb); } /* the phone: the bar of tabs at the bottom (its places to press off the rail and the fold too) */
 #else
   if (!skip || !strstr(skip, "bar")) topnav_draw();
 #endif

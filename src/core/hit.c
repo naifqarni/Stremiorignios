@@ -9,7 +9,11 @@ void hit_begin(void) { n = 0; }
 int hit_count(void) { return n; }
 void hit_trim(int to) { if (to >= 0 && to < n) n = to; }
 static void add(float x, float y, float w, float h, HitFn focus, HitFn act, int a, int b, int shield, int nav) {
-  if (n >= MAXHIT) return; float x0 = x, y0 = y, x1 = x + w, y1 = y + h; gfx_xform_point(&x0, &y0); gfx_xform_point(&x1, &y1);
+  if (n >= MAXHIT) return;
+#ifdef SB_PHONE
+  { extern float gfx_bleed_l, gfx_bleed_r; if ((gfx_bleed_l > 0 || gfx_bleed_r > 0) && x <= 0.5f && x + w >= SB_W - 0.5f) { x -= gfx_bleed_l; w += gfx_bleed_l + gfx_bleed_r; } } /* (the iPhone Duo's outer screen: what covers the page's whole width covers the strip beside it too, a sheet's shield and its tap to close) */
+#endif
+  float x0 = x, y0 = y, x1 = x + w, y1 = y + h; gfx_xform_point(&x0, &y0); gfx_xform_point(&x1, &y1);
   Hit *t = &hits[n++]; t->x = x0; t->y = y0; t->w = x1 - x0; t->h = y1 - y0; t->focus = focus; t->act = act; t->a = a; t->b = b; t->shield = shield; t->nav = nav;
 }
 void hit_add(float x, float y, float w, float h, HitFn focus, HitFn act, int a, int b) { add(x, y, w, h, focus, act, a, b, 0, 0); }

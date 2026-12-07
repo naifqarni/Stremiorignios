@@ -432,8 +432,20 @@ static void plain(float x, float y, float w, float h, uint32_t c00, uint32_t c10
     float u, v; atlas_solid_uv(page, &u, &v); quad(P_ALPHA, atlas_tex(page), x, y, w, h, 0, 0, 0, 0, c00, c10, c01, c11, u, v, u, v); return; }
   quad(P_PLAIN, 0, x, y, w, h, 0, 0, 0, 0, c00, c10, c01, c11, 0, 0, 1, 1);
 }
-void gfx_rect(float x, float y, float w, float h, uint32_t c) { if (invisible(c) || clipped_out(x, y, w, h)) return; plain(x, y, w, h, c, c, c, c); }
-void gfx_rrect(float x, float y, float w, float h, float r, uint32_t c) { if (invisible(c) || clipped_out(x, y, w, h)) return;
+#ifdef SB_PHONE
+/* a page drawn in a column narrower than the screen (the iPhone Duo's outer screen: its tab bar stands in the strip
+   beside the page, under the clock): what spans the page's whole width (its ground, a picture across it, a shade, a
+   cut) runs on to the screen's own sides, so nothing beside the page is left unpainted (it showed as a black bar). A
+   picture is cut a little at its top and bottom instead of stretched. Set by phone_rail_begin, in the page's units */
+float gfx_bleed_l, gfx_bleed_r;
+static int bleed_span(float *x, float *w) { if ((gfx_bleed_l <= 0 && gfx_bleed_r <= 0) || sd > 0 || *w <= 0) return 0; if (*x > 0.5f || *x + *w < SB_W - 0.5f) return 0;
+  float a = *x < -gfx_bleed_l ? *x : -gfx_bleed_l, b = *x + *w > SB_W + gfx_bleed_r ? *x + *w : SB_W + gfx_bleed_r; *x = a; *w = b - a; return 1; }
+#define BLEED(x, w) bleed_span(&(x), &(w))
+#else
+#define BLEED(x, w) 0
+#endif
+void gfx_rect(float x, float y, float w, float h, uint32_t c) { (void)BLEED(x, w); if (invisible(c) || clipped_out(x, y, w, h)) return; plain(x, y, w, h, c, c, c, c); }
+void gfx_rrect(float x, float y, float w, float h, float r, uint32_t c) { if (r <= 0) (void)BLEED(x, w); if (invisible(c) || clipped_out(x, y, w, h)) return;
   if (r <= 0) { plain(x, y, w, h, c, c, c, c); return; }
   if (!nine(CK_FILL, x, y, w, h, r, 0, 0, c, c, c, c)) quad(P_SHAPE, 0, x, y, w, h, r, 0, 0, 1, c, c, c, c, 0, 0, 1, 1); }
 /* a see-through rounded box: what was drawn there is erased (alpha a: 1 clears it whole), so the video plane under the
@@ -449,7 +461,7 @@ void gfx_hole(float x, float y, float w, float h, float r, float a) {
   if (!nine(CK_FILL, x, y, w, h, r, 0, 0, c, c, c, c)) quad(P_SHAPE, 0, x, y, w, h, r, 0, 0, 1, c, c, c, c, 0, 0, 1, 1);
   gfx_flush(); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 }
-void gfx_rrect_v(float x, float y, float w, float h, float r, uint32_t t, uint32_t b) { if ((invisible(t) && invisible(b)) || clipped_out(x, y, w, h)) return;
+void gfx_rrect_v(float x, float y, float w, float h, float r, uint32_t t, uint32_t b) { if (r <= 0) (void)BLEED(x, w); if ((invisible(t) && invisible(b)) || clipped_out(x, y, w, h)) return;
   if (r <= 0) { plain(x, y, w, h, t, t, b, b); return; }
   if (!nine(CK_FILL, x, y, w, h, r, 0, 0, t, t, b, b)) quad(P_SHAPE, 0, x, y, w, h, r, 0, 0, 1, t, t, b, b, 0, 0, 1, 1); }
 void gfx_rrect_h(float x, float y, float w, float h, float r, uint32_t l, uint32_t rt) { if ((invisible(l) && invisible(rt)) || clipped_out(x, y, w, h)) return;
@@ -557,6 +569,7 @@ void gfx_image_h(GLuint tex, float x, float y, float w, float h, float r, uint32
   if (!tex || (invisible(left) && invisible(right)) || clipped_out(x, y, w, h)) return;
   quad(r > 0 ? P_IMAGE : P_PLAINIMG, tex, x, y, w, h, r, 0, 0, r > 0 ? 1 : 0, left, right, left, right, u0, v0, u1, v1); }
 void gfx_image(GLuint tex, float x, float y, float w, float h, float r, uint32_t tint, float u0, float v0, float u1, float v1) {
+  if (r <= 0) { float w0 = w; if (BLEED(x, w) && w0 > 0) { float f = w0 / w, vc = (v0 + v1) / 2, hv = (v1 - v0) / 2 * f; v0 = vc - hv; v1 = vc + hv; } } /* (wider, as tall: less of its height shown, never stretched) */
   if (!tex || invisible(tint) || clipped_out(x, y, w, h)) return;
   { float f = gfx_tex_fade(tex); if (f < 1) tint = col_alpha(tint, f); }
   float m = r + 2; /* a big rounded picture (a sheet's glass): the rounded program only on its rim, the plain one inside (the same pixels: coverage is 1 there) */
@@ -652,6 +665,7 @@ void gfx_target_end(void) {
 /* ---- state stacks ------------------------------------------------------------------------- */
 void gfx_xform_point(float *x, float *y) { xform(x, y); } /* layout -> screen, with the offset and scale stacks (for the pointer's rectangles) */
 void gfx_clip_push(float x, float y, float w, float h) {
+  (void)BLEED(x, w);
   float x0 = x, y0 = y, x1 = x + w, y1 = y + h; xform(&x0, &y0); xform(&x1, &y1); mir(&x0, &x1);
   Clip c = { x0, y0, x1 - x0, y1 - y0 };
   if (nclip) { float ax = c.x > curClip.x ? c.x : curClip.x, ay = c.y > curClip.y ? c.y : curClip.y;

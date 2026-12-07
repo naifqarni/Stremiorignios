@@ -672,7 +672,7 @@ static void so_draw(void) {
   float a = sA.v; if (a <= 0.001f) return; hit_shield(0, 0, SB_W, SB_H);
   gfx_rect(0, 0, SB_W, SB_H + (ph_tablet() ? 4 : 0), col_alpha(PAGE | 0xff000000u, (ph_tablet() ? 1.0f : 0.9f) * a)); /* (a tablet: a page of its own, the one under it hidden) */
   gfx_opacity_push(a); float dy = 30 * (1 - ease_apply(EASE_OUT, a)); gfx_offset_push(0, dy); q_draw(); gfx_offset_pop(); gfx_opacity_pop();
-  if (ph_tablet()) { void phone_bar_draw_late(void); phone_bar_draw_late(); } /* a tablet: its top bar stays over it, Search lit in it */
+  if (ph_tablet() || ph_vbar()) { void phone_bar_draw_late(void); phone_bar_draw_late(); } /* a tablet: its top bar stays over it, Search lit in it */
 }
 static const Item *so_focused(void) { return q_focused(); }
 /* a result tapped (or OK on it): search closes and the title opens, the keyboard up or not */

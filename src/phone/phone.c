@@ -359,19 +359,19 @@ __attribute__((weak)) void pplat_field_show(const void *o, float x, float y, flo
 __attribute__((weak)) int pplat_field_take(char *out, int cap) { (void)out; (void)cap; return 0; }
 __attribute__((weak)) void pplat_field_hide(void) {}
 float ph_px_per_unit(void) { return pxPerUnit; }
-/* How many frames the phone draws. It drew every frame the screen can show (120 a second on a ProMotion screen), the
-   glass under the bar blurred again in each, whether anything moved or not: the phone ran as hot as under a game. Now:
-   0  a finger on the screen, or one just lifted (a scroll still running): every frame
-   1  nothing touched for 1.5 s: 60 a second
-   2  nothing touched for 3 s and the page still changes (a picture fading in, the carousel, a spinner): 30
-   3  the frame is the same one, time after time: a few a second, and a touch wakes it at once (ios_frame_pace)
-   A film is never slowed (its own rate), nor the keyboard's page. SB_CALM=0 turns it off. */
+/* A screen where nothing moves is not drawn 120 times a second. The app drew every frame the screen can show, the
+   glass under the bar blurred again in each, whether anything moved or not. Now, when the frame is the very same one
+   time after time and nobody touches the screen, the loop sleeps and draws a few frames a second (main.c); a finger
+   wakes it at once, and so does anything that changes what is drawn. Whatever moves is drawn at the screen's full
+   rate, always (a first try stepped the rate down to 60 and 30 on a page left alone: it felt slow, taken back).
+   SB_CALM=0 turns it off. */
 static int calmSame, calmTier; static int calm_off(void) { static int o = -1; if (o < 0) o = getenv("SB_CALM") && !atoi(getenv("SB_CALM")); return o; }
-int ph_rate_tier(void) { extern int player_shown(void); extern float app_idle(void); if (calm_off() || player_shown() || !app_splash_done) return 0; float id = app_idle(); if (F.down || id < 1.5f) return 0;
-  if (calmSame >= 24 && !kbOn) return 3; return id < 3 ? 1 : 2; }
-void phone_calm(uint32_t sig) { static uint32_t last; int q = 0, w = 0; img_queue_stats(&q, &w); if (sig == last && !q && !w) { if (calmSame < 1000000) calmSame++; } else calmSame = 0; { static int dev = -1, n; if (dev < 0) dev = getenv("SB_PAGE") != NULL; if (dev && n < 400) { n++; fprintf(stderr, "[calm] frame %s (%d the same running, pictures %d+%d)\n", sig == last ? "the same" : "changed", calmSame, q, w); } } /* (CI: says whether a page at rest really draws the same frame) */ last = sig;
-  int t = ph_rate_tier(); if (t != calmTier) { static int said; static double stillAt; static const char *const N[] = { "every frame", "60 a second", "30 a second", "still: a few a second" };
-    double nw = SDL_GetTicks() / 1000.0; if (t == 3) stillAt = nw; if (said < 80 || (calmTier == 3 && nw - stillAt > 5)) { said++; fprintf(stderr, "[calm] %s (was %s)\n", N[t], N[calmTier]); } calmTier = t; } }
+int ph_rate_tier(void) { extern int player_shown(void); extern float app_idle(void); if (calm_off() || player_shown() || !app_splash_done || F.down || kbOn || app_idle() < 1.5f) return 0; { extern int bgt_state(void); int b = bgt_state(); if (b == 2 || b == 3) return 0; } /* (a trailer behind the page: its picture moves, the frame's shapes do not) */ return calmSame >= 30 ? 3 : 0; }
+void phone_calm(uint32_t sig) { static uint32_t hist[4]; int q = 0, w = 0, same = 0; img_queue_stats(&q, &w); for (int i = 0; i < 4; i++) if (sig == hist[i]) same = 1; /* (one of the last four: the light's small steps back and forth are still a still screen) */
+  if (same && !q && !w) { if (calmSame < 1000000) calmSame++; } else calmSame = 0;
+  { static int dev = -1, n; if (dev < 0) dev = getenv("SB_PAGE") != NULL; if (dev && n < 400) { n++; char d[200]; d[0] = 0; if (!same) { extern void gfx_sig_diff(char *, size_t); gfx_sig_diff(d, sizeof d); } fprintf(stderr, "[calm] frame %s (%d the same running, pictures %d+%d) %s\n", same ? "the same" : "changed", calmSame, q, w, d); } } /* (CI: says whether a page at rest really draws the same frame, and which draw moved) */
+  if (!same) { memmove(hist + 1, hist, sizeof hist[0] * 3); hist[0] = sig; }
+  int t = ph_rate_tier(); if (t != calmTier) { static int said; if (said < 60) { said++; fprintf(stderr, "[calm] %s\n", t ? "a still screen: a few frames a second" : "every frame again"); } calmTier = t; } }
 int phone_keyboard_on(void) { return kbOn; } /* (asked for: SDL's text input, or the system's own field) */
 void phone_keyboard(int on) { int nat = pplat_field_native(); if (!on) pplat_field_hide(); if (on && kbOn && KB_H > 0 && (nat || SDL_IsTextInputActive())) return; /* already up: not again */ if (on) { if (!nat) { if (SDL_IsTextInputActive()) SDL_StopTextInput(); SDL_StartTextInput(); } kbAt = app_now(); kbSeen = 0; } else if (kbOn && SDL_IsTextInputActive()) SDL_StopTextInput(); kbOn = on; } /* (nat: the system's own field brings its keyboard when it is drawn; SDL's hidden one never also comes up) */
 static void keyboard_tick(void) {

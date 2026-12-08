@@ -229,8 +229,13 @@ static void use(int p) {
    frames a second, not 120: see phone_calm) */
 static uint32_t frameSig;
 uint32_t gfx_frame_sig(void) { return frameSig; }
-static void sig_add(void) { uint64_t h = frameSig ^ ((uint64_t)curTex << 32) ^ (uint64_t)(curProg + 1) * 0x9E3779B97F4A7C15ull; const uint32_t *w = (const uint32_t *)(const void *)vtx; size_t n = (size_t)nvtx * sizeof(Vtx) / 4;
-  for (size_t i = 0; i < n; i++) { h ^= w[i]; h *= 0x100000001B3ull; } h ^= (uint64_t)(int32_t)(lightX * 60) * 31 + (uint64_t)(int32_t)(lightY * 60); frameSig = (uint32_t)(h ^ (h >> 32)); }
+typedef struct { uint32_t h; int prog, n; unsigned tex; float x, y; } FlushSig; static FlushSig fsA[2][160]; static int fsN[2], fsCur; /* (development: which draw changed, gfx_sig_diff) */
+static void sig_add(void) { uint64_t h = 0xcbf29ce484222325ull ^ (uint64_t)(curProg + 1) * 0x9E3779B97F4A7C15ull; const uint32_t *w = (const uint32_t *)(const void *)vtx; size_t n = (size_t)nvtx * sizeof(Vtx) / 4;
+  for (size_t i = 0; i < n; i++) { h ^= w[i]; h *= 0x100000001B3ull; } uint32_t f = (uint32_t)(h ^ (h >> 32)); /* (the pictures' own numbers left out: the glass's copies take turns, the same picture under two numbers) */
+  if (fsN[fsCur] < 160) { FlushSig *q = &fsA[fsCur][fsN[fsCur]++]; q->h = f; q->prog = curProg; q->n = nvtx; q->tex = curTex; q->x = vtx[0].x; q->y = vtx[0].y; }
+  frameSig = (frameSig ^ f) * 0x01000193u + 0x9E3779B9u; }
+void gfx_sig_diff(char *o, size_t on) { const FlushSig *a = fsA[fsCur], *b = fsA[fsCur ^ 1]; int na = fsN[fsCur], nb = fsN[fsCur ^ 1], k = 0, i = 0; for (; i < na && i < nb; i++) if (a[i].h != b[i].h) break; for (int j = 0; j < na && j < nb; j++) if (a[j].h != b[j].h) k++;
+  if (i < na && i < nb) snprintf(o, on, "draw %d of %d (was %d), %d differ: program %d, picture %u, %d corners, starts at %.0f,%.0f (was %d corners at %.0f,%.0f)", i, na, nb, k, a[i].prog, a[i].tex, a[i].n, a[i].x, a[i].y, b[i].n, b[i].x, b[i].y); else snprintf(o, on, "%d draws, were %d", na, nb); }
 void gfx_flush(void) {
   if (!nvtx) return;
   if (curProg < 0) return;
@@ -272,7 +277,7 @@ double gfx_flush_ms(int reset) { double v = flushN ? flushMs : 0; if (reset) { f
 void gfx_set_screen_fbo(GLuint fbo) { if (curFbo == screenFbo) curFbo = fbo; screenFbo = fbo; }
 void gfx_begin(uint32_t c) {
   glBindFramebuffer(GL_FRAMEBUFFER, screenFbo); curFbo = screenFbo; sd = 0; glViewport(0, 0, surfW, surfH); /* (each frame: a blit or a turn may have left another) */
-  frameSig = 0; scrDirty = 0; frameCounter++; pool_age(); vboCur = (vboCur + 1) % 3; if (clientVtx != 1) bind_buf(vbos[vboCur]); vboOff = 0; /* this frame's buffer: the GPU finished with it two frames ago */
+  frameSig = 0; fsCur ^= 1; fsN[fsCur] = 0; scrDirty = 0; frameCounter++; pool_age(); vboCur = (vboCur + 1) % 3; if (clientVtx != 1) bind_buf(vbos[vboCur]); vboOff = 0; /* this frame's buffer: the GPU finished with it two frames ago */
   nvtx = 0; curProg = -1; curTex = 0; nclip = 0; nopac = 0; curOpac = 1; noff = 0; curOx = curOy = 0; nsc = 0; curSx = curSy = 1; drawCalls = quadsDrawn = 0; fillFrames++;
   glDisable(GL_SCISSOR_TEST);
   static int noClear = -1; if (noClear < 0) noClear = getenv("SB_NOCLEAR") != NULL;

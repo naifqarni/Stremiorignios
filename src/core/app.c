@@ -476,9 +476,11 @@ static int chipFocused(int i) { return topNav.active && topNav.idx == i && !upda
 #ifdef SB_PHONE
 /* the glass's wandering light keeps its own clock on a phone: it stops a few seconds after the last touch, so a page
    nobody touches draws the same frame again and the phone can rest (phone_calm) */
-static double lg_now(void) { static double acc, last; double n = NOW, d = n - last; last = n; if (d > 0.1) d = 0.1; if (d > 0 && NOW - lastIn < 4) acc += d; return acc; }
+static float calm_k(void) { float id = (float)(NOW - lastIn); return id < 4 ? 1 : id > 5.5f ? 0 : (5.5f - id) / 1.5f; } /* (slowing to a stop, not cut) */
+static double lg_now(void) { static double acc, last; double n = NOW, d = n - last; last = n; if (d > 0.1) d = 0.1; if (d > 0) acc += d * calm_k(); return acc; }
 #else
 #define lg_now() NOW
+#define calm_k() 1.0f
 #endif
 static float corner_pill_w(void) { float w = clockW() + 2 * CLOCK_PAD + (profiles_on() ? CLOCK_FACE + CLOCK_IN : 0); return w < 158 ? 158 : w; } /* the clock's pill's size at rest */
 static float corner_pill_x(void) { return app_rtl() ? topNav.chipX[NAV_SEARCH] : topNav.chipX[NAV_SET]; }
@@ -1355,7 +1357,7 @@ static void ambient_draw(void) {
   tween_to(&ambA, want ? 1 : 0, want ? 0.45f : 0.42f, EASE_CSS_EASE); tween_tick(&ambA, DT);
   /* coming in or going: quick and plain to see; between the two pages: a slow glide; going, they rush in towards the
      middle and spread as they fade, melting into the next page's colours */
-  if (ambA.v > 0.001f) { orbs_step(o, (float)DT, srch, want ? 1 : 5, want ? (ambA.v < 0.98f ? 7.5f : 2.6f) : 8.0f); orbs_draw(o, ambA.v); }
+  if (ambA.v > 0.001f) { orbs_step(o, (float)DT * (ambA.v > 0.98f ? calm_k() : 1) /* (the glows too, once they are in: they drift while the page is used, and rest with it) */, srch, want ? 1 : 5, want ? (ambA.v < 0.98f ? 7.5f : 2.6f) : 8.0f); orbs_draw(o, ambA.v); }
 #ifdef SB_PHONE
   if (SCR == SCR_SET) { amb_own(0); gfx_offset_pop(); }
 #endif

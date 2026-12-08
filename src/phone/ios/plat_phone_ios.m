@@ -115,7 +115,7 @@ static volatile int appActive = 1;
 int ios_active(void) { return appActive; }
 static CMMotionManager *motion; static volatile float gravX, gravY = -1, gravZ; static volatile float tiltX, tiltY; static volatile int heldNow = -1;
 static void tilt_on(int on) {
-  if (!motion) { motion = [CMMotionManager new]; motion.deviceMotionUpdateInterval = 1.0 / 30; /* (was 50: the glass's light needs no more) */ }
+  if (!motion) { motion = [CMMotionManager new]; motion.deviceMotionUpdateInterval = 1.0 / 50; }
   if (!on) { if (motion.deviceMotionActive) [motion stopDeviceMotionUpdates]; return; }
   if (!motion.deviceMotionAvailable || motion.deviceMotionActive) return;
   static NSOperationQueue *q; if (!q) { q = [NSOperationQueue new]; q.maxConcurrentOperationCount = 1; }
@@ -127,7 +127,7 @@ static void tilt_on(int on) {
     /* the tilt on the screen's own x and y, -1..1, smoothed: the glass's light follows it */
     extern int ios_interface_orientation(void); int o = ios_interface_orientation(); float x, y;
     if (o == 3) { x = gy; y = -gx; } else if (o == 4) { x = -gy; y = gx; } else if (o == 2) { x = -gx; y = gy; } else { x = gx; y = -gy; }
-    tiltX += (x - tiltX) * 0.24f; tiltY += (y - tiltY) * 0.24f; }];
+    tiltX += (x - tiltX) * 0.15f; tiltY += (y - tiltY) * 0.15f; }];
 }
 static volatile int ifaceOrient = 1; /* 1 upright, 2 upside down, 3 sideways with the top to the left, 4 with the top to the right (read on the main thread, used by the sensor's) */
 int ios_interface_orientation(void) { return ifaceOrient; }
@@ -149,7 +149,7 @@ static int is_pad(void) { return UIDevice.currentDevice.userInterfaceIdiom == UI
    the phone no longer hot. The films keep the screen's own rate (wantHz 0 while one plays) */
 static volatile int wantHz; static int bigFold = -1;
 static int no_turn(void);
-static void big_fold_watch(void) { extern int pplat_foldable(void), player_shown(void); int big = pplat_foldable() && !is_pad() && no_turn(); int hz = big && !player_shown() ? 60 : 0; { extern int ph_rate_tier(void); int t = ph_rate_tier(); int th = t == 1 ? 60 : t >= 2 ? 30 : 0; /* (still too: the screen's count stays quick enough to wake on) */ if (th && (!hz || th < hz)) hz = th; } /* (and a calm screen: fewer frames, see phone_calm) */ if (hz != wantHz) wantHz = hz;
+static void big_fold_watch(void) { extern int pplat_foldable(void), player_shown(void); int big = pplat_foldable() && !is_pad() && no_turn(); int hz = big && !player_shown() ? 60 : 0; if (hz != wantHz) wantHz = hz;
   if (big == bigFold) return; bigFold = big; float nat = (float)cur_screen().nativeScale; void draw_scale_set_(float k); draw_scale_set_(big && nat > 2.4f ? 2.0f : nat); fprintf(stderr, "[duo] %s: %s pixels a point, %s\n", big ? "the inner screen" : "the outer screen", big && nat > 2.4f ? "2" : "the screen's own", big ? "60 frames a second outside a film" : "the screen's own rate"); }
 static int no_turn(void) { if (is_pad()) return 1; if (!gWin) return 0; CGSize b = gWin.bounds.size; return fmin(b.width, b.height) >= 600; } /* an iPad: the player never turns it (it plays upright too, and in any window) */
 int pplat_ipad(void) { return is_pad(); } /* (the words that name the device: ph_td) */
@@ -512,7 +512,7 @@ static pthread_mutex_t vsMu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t v
 @interface SBVsync : NSObject
 @end
 @implementation SBVsync
-- (void)tick:(CADisplayLink *)l { if (@available(iOS 15.0, *)) { static int had = -1; int w = wantHz; if (w != had) { had = w; NSInteger hz = cur_screen().maximumFramesPerSecond; if (w > 0 && hz > w) l.preferredFrameRateRange = CAFrameRateRangeMake(w < 30 ? (float)w : 30, (float)w, (float)w); else if (hz > 60) l.preferredFrameRateRange = CAFrameRateRangeMake(80, (float)hz, (float)hz); else l.preferredFrameRateRange = CAFrameRateRangeDefault; } } pthread_mutex_lock(&vsMu); vsCount++; pthread_cond_broadcast(&vsCv); pthread_mutex_unlock(&vsMu); }
+- (void)tick:(CADisplayLink *)l { if (@available(iOS 15.0, *)) { static int had = -1; int w = wantHz; if (w != had) { had = w; NSInteger hz = cur_screen().maximumFramesPerSecond; if (w > 0 && hz > w) l.preferredFrameRateRange = CAFrameRateRangeMake(30, (float)w, (float)w); else if (hz > 60) l.preferredFrameRateRange = CAFrameRateRangeMake(80, (float)hz, (float)hz); } } pthread_mutex_lock(&vsMu); vsCount++; pthread_cond_broadcast(&vsCv); pthread_mutex_unlock(&vsMu); }
 - (void)run { @autoreleasepool { CADisplayLink *l = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
     if (@available(iOS 15.0, *)) { NSInteger hz = cur_screen().maximumFramesPerSecond; if (hz > 60) l.preferredFrameRateRange = CAFrameRateRangeMake(80, (float)hz, (float)hz); }
     else if (@available(iOS 10.0, *)) l.preferredFramesPerSecond = 0; /* (the screen's own) */

@@ -406,6 +406,7 @@ int main(int argc, char **argv) {
 #ifdef SB_MAC
   if (stress_on()) pace_init();
 #endif
+  static int sbRested; (void)sbRested; /* the last frame was followed by a rest (a still screen, phone_calm) */
   static int inBg; { extern int sbInBg; (void)sbInBg; } /* the app out of sight: no drawing, a few looks a second at what downloads */
   SDL_AddEventWatch(bg_watch, NULL); /* (going behind: the watchdog told at once, before a system that stops the loop does) */
   while (!app_quitting()) {
@@ -481,6 +482,7 @@ int main(int argc, char **argv) {
          swap one frame, inside a GL call the next), so on time frames measured 2 ms then 12 ms and a motion jerked
          (the bar's face growing in, 2026-11-20). The rate learned from the frames (120, 90, 60 or 30 a second); the
          difference from the real time carried to the next frames, so nothing drifts and a late frame still catches up */
+      if (!sbRested) /* (after a rest the time is the rest's, not a frame's: left as it is, and the rate's memory untouched) */
       { static float avg = 1 / 60.0f, rest; avg += (dt - avg) * 0.05f; static const float P[4] = { 1 / 120.0f, 1 / 90.0f, 1 / 60.0f, 1 / 30.0f }; float p = P[0];
         for (int i = 1; i < 4; i++) if (fabsf(avg - P[i]) < fabsf(avg - p)) p = P[i];
         float r = rest + dt; int n = (int)(r / p + 0.25f); if (n < 1) n = 1; if (n > 6) n = 6; float out = n * p; rest = r - out; if (rest > 2 * p) rest = 2 * p; if (rest < -2 * p) rest = -2 * p;
@@ -652,7 +654,7 @@ int main(int argc, char **argv) {
     { int pm = profN; if (!vsyncOn) pace_wait((double)(tSwap - tCpu0) + accPreFrame); else pace_observe(); if (profSlow) profN = pm; } /* the wait is not the frame's */
 #endif
 #ifdef SB_PHONE
-    { extern int ph_rate_tier(void); if (ph_rate_tier() == 3) for (int i = 0; i < 11; i++) { SDL_PumpEvents(); if (SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT)) break; SDL_Delay(10); } } /* (a still screen: the loop sleeps a tenth of a second; a finger, or anything else the system tells, wakes it at once) */
+    { extern int ph_rate_tier(void); sbRested = 0; if (ph_rate_tier() == 3) { sbRested = 1; for (int i = 0; i < 24; i++) { SDL_PumpEvents(); if (SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT)) break; SDL_Delay(5); } } } /* (a still screen: the loop sleeps a tenth of a second; a finger, or anything else the system tells, wakes it at once) */
 #endif
     frames++; frame++; if (frame == 10) crashrep_stage(NULL); /* (up: no start to report) */ if (frame == 1 || frame == 10 || frame % 300 == 0) { { int q, w; img_queue_stats(&q, &w); fprintf(stderr, "[frame] pictures: %d queued, %d to upload\n", q, w); } fprintf(stderr, "[frame] %d drawn, %d fps, %d MB of pictures, cpu %.1f ms (pumps %.1f tick %.1f draw %.1f flush %.1f evict %.1f), swap %.1f ms, %d calls %d quads\n", frame, fps, img_used_mb(), accN ? accCpu / accN : 0, accN ? accPre / accN : 0, accN ? accTick / accN : 0, accN ? accDraw / accN : 0, accN ? accEnd / accN : 0, accN ? accPump / accN : 0, accN ? accSwap / accN : 0, gfx_draw_calls(), gfx_quads()); { char pr[256]; pace_report(pr, sizeof pr); fprintf(stderr, "[frame] %s\n", pr); } if (getenv("SB_MIDLOG")) { extern int gfx_mid_switches(void); fprintf(stderr, "[mid] %d mid-frame target switches since the last line\n", gfx_mid_switches()); } if (getenv("SB_FILL")) { char fr[300]; gfx_fill_report(fr, sizeof fr); fprintf(stderr, "[fill] %s %s\n", stress_screen(), fr); } { double lm, wm; int r, sh, lk; text_stats(&lm, &wm, &r, &sh, &lk); fprintf(stderr, "[frame] gl flushes %.1f ms per frame; text: lines %.1f ms, widths %.1f ms, %d rasterised, %d shaped, %d lookups (per frame over %d)\n", accN ? gfx_flush_ms(1) / accN : 0, accN ? lm / accN : 0, accN ? wm / accN : 0, r, sh, lk, accN); } accCpu = accSwap = accPre = accTick = accDraw = accEnd = accPump = 0; accN = 0;
 #if !defined(SB_MAC) && !defined(SB_PHONE)

@@ -225,9 +225,16 @@ static void use(int p) {
   glVertexAttribPointer(P->aRect, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)20);
   glVertexAttribPointer(P->aPar, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)36);
 }
+/* what the frame draws, as one number: the same number frame after frame is a still screen (the phone then draws a few
+   frames a second, not 120: see phone_calm) */
+static uint32_t frameSig;
+uint32_t gfx_frame_sig(void) { return frameSig; }
+static void sig_add(void) { uint64_t h = frameSig ^ ((uint64_t)curTex << 32) ^ (uint64_t)(curProg + 1) * 0x9E3779B97F4A7C15ull; const uint32_t *w = (const uint32_t *)(const void *)vtx; size_t n = (size_t)nvtx * sizeof(Vtx) / 4;
+  for (size_t i = 0; i < n; i++) { h ^= w[i]; h *= 0x100000001B3ull; } h ^= (uint64_t)(int32_t)(lightX * 60) * 31 + (uint64_t)(int32_t)(lightY * 60); frameSig = (uint32_t)(h ^ (h >> 32)); }
 void gfx_flush(void) {
   if (!nvtx) return;
   if (curProg < 0) return;
+  sig_add();
   if (clientVtx < 0) {
 #if defined(SB_WEBOS) || defined(SB_PHONE)
     clientVtx = getenv("SB_VBO") == NULL; /* the driver maps new memory for every buffer update: client arrays are three times cheaper per draw (an Adreno phone too: 65% of a frame went to its allocations) */
@@ -265,7 +272,7 @@ double gfx_flush_ms(int reset) { double v = flushN ? flushMs : 0; if (reset) { f
 void gfx_set_screen_fbo(GLuint fbo) { if (curFbo == screenFbo) curFbo = fbo; screenFbo = fbo; }
 void gfx_begin(uint32_t c) {
   glBindFramebuffer(GL_FRAMEBUFFER, screenFbo); curFbo = screenFbo; sd = 0; glViewport(0, 0, surfW, surfH); /* (each frame: a blit or a turn may have left another) */
-  scrDirty = 0; frameCounter++; pool_age(); vboCur = (vboCur + 1) % 3; if (clientVtx != 1) bind_buf(vbos[vboCur]); vboOff = 0; /* this frame's buffer: the GPU finished with it two frames ago */
+  frameSig = 0; scrDirty = 0; frameCounter++; pool_age(); vboCur = (vboCur + 1) % 3; if (clientVtx != 1) bind_buf(vbos[vboCur]); vboOff = 0; /* this frame's buffer: the GPU finished with it two frames ago */
   nvtx = 0; curProg = -1; curTex = 0; nclip = 0; nopac = 0; curOpac = 1; noff = 0; curOx = curOy = 0; nsc = 0; curSx = curSy = 1; drawCalls = quadsDrawn = 0; fillFrames++;
   glDisable(GL_SCISSOR_TEST);
   static int noClear = -1; if (noClear < 0) noClear = getenv("SB_NOCLEAR") != NULL;

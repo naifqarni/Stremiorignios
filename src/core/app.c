@@ -473,6 +473,13 @@ static int chipCur(int i) {
 }
 static int chipFocused(int i) { return topNav.active && topNav.idx == i && !update_pill_focused(); } /* the update notice holds the highlight */
 /* the Settings + Search pill: the clock's pill's height and glass, a disc each */
+#ifdef SB_PHONE
+/* the glass's wandering light keeps its own clock on a phone: it stops a few seconds after the last touch, so a page
+   nobody touches draws the same frame again and the phone can rest (phone_calm) */
+static double lg_now(void) { static double acc, last; double n = NOW, d = n - last; last = n; if (d > 0.1) d = 0.1; if (d > 0 && NOW - lastIn < 4) acc += d; return acc; }
+#else
+#define lg_now() NOW
+#endif
 static float corner_pill_w(void) { float w = clockW() + 2 * CLOCK_PAD + (profiles_on() ? CLOCK_FACE + CLOCK_IN : 0); return w < 158 ? 158 : w; } /* the clock's pill's size at rest */
 static float corner_pill_x(void) { return app_rtl() ? topNav.chipX[NAV_SEARCH] : topNav.chipX[NAV_SET]; }
 static void topnav_layout(void) {
@@ -574,7 +581,7 @@ static void lg_glass(float x, float y, float w, float h, float r, uint32_t tint,
      its refraction, spot, lens, rim, tint and motion; only each one's own wander (lgSeed: its pace and phase) differs */
   int sd = lgSeed < 0 ? 0 : lgSeed > 5 ? 5 : lgSeed; float spotK = 0, su = 0.5f, sv = 0.32f;
   float alive = lgAlive; lgAlive = 0; static float aliveT; float kk = edKick > 0 ? edKick * edKick * (3 - 2 * edKick) : 0; if (alive > 0) aliveT += DT * alive * (0.9f + kk * (edKickDir < 0 ? -9.0f : 7.0f)); /* (its own clock, calm at rest; a change sweeps its light the change's way, and it settles back smoothly, never a jump) */ if (alive <= 0) kk = 0;
-  { float n = (float)lgSeed, t = (float)NOW * (1 + 0.13f * n) + 17.0f * n + (alive > 0 ? aliveT : 0), p = 2.39f * n; /* each piece its own pace and phase */
+  { float n = (float)lgSeed, t = (float)lg_now() * (1 + 0.13f * n) + 17.0f * n + (alive > 0 ? aliveT : 0), p = 2.39f * n; /* each piece its own pace and phase */
     su = 0.5f + 0.4f * (0.55f * sinf(t * 0.27f + p) + 0.3f * sinf(t * 0.43f + 2.0f + 1.7f * p) + 0.15f * sinf(t * 0.71f + 4.4f + 2.3f * p)) + lgSpotLean; sv = 0.32f + (0.1f + 0.16f * alive) * sinf(t * 0.33f + 1.0f + p);
     spotK = fminf(1, 1 + 0.7f * pk) * fminf(1, 80 / h) * (1 + 0.6f * alive + 0.9f * kk); lglass_light(su - 0.12f); lgSpotLean = 0; lgSeed = 0; } /* (a piece taller than the bar's, the studio's: its spot bends as a pill's does, as the sheets' glass) */ /* every piece of the bar's glass with its own wandering spot, on its own timing, its glint riding with it */
   gfx_shadow(x, y + 12, w, h, r, 40, BLACK_A((int)(64 * fminf(k, 1))));
